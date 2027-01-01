@@ -208,7 +208,10 @@ def hourly_range(pay: str | None) -> tuple[float, float] | None:
 
 
 def _has_word(word: str, text: str) -> bool:
-    return bool(word.strip()) and re.search(rf"(?<!\w){re.escape(word.strip())}(?!\w)", text, re.I) is not None
+    """Whole words only, but "data engineering" also finds "Data Engineer", and "events" finds "Event"."""
+    pattern = re.sub(r"(?<=engineer)ing$|(?<=\w\w\w)s$", "", re.escape(word.strip()), flags=re.I)
+    pattern += "(?:ing|s)?" if pattern.lower().endswith("engineer") else "s?" if pattern else ""
+    return bool(pattern) and re.search(rf"(?<!\w){pattern}(?!\w)", text, re.I) is not None
 
 
 def title_matches(title: str, profile: ProfileData) -> bool:

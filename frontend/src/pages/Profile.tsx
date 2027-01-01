@@ -1,4 +1,4 @@
-import { Plus, Trash2, Upload } from "lucide-react";
+import { Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, refreshAll, useApi } from "../api";
 import { sentence } from "../format";
@@ -13,13 +13,14 @@ interface Profile {
   links: Record<"linkedin" | "github" | "portfolio" | "other", string>;
   education: Education[]; experience: Experience[]; projects: Project[]; skills: { name: string; years: number | null }[];
   certifications: string[]; awards: string[]; languages: string[];
-  preferences: { role_keywords: string[]; excluded_keywords: string[]; excluded_companies: string[]; locations: string[]; countries: string[]; remote_ok: boolean; willing_to_relocate: boolean | null; terms: string[]; available_from: string | null; available_until: string | null; desired_hourly_rate: string; minimum_hourly_usd: number | null };
+  preferences: { description: string; role_keywords: string[]; excluded_keywords: string[]; excluded_companies: string[]; locations: string[]; countries: string[]; remote_ok: boolean; willing_to_relocate: boolean | null; terms: string[]; available_from: string | null; available_until: string | null; desired_hourly_rate: string; minimum_hourly_usd: number | null };
   work_authorization: { authorized_countries: string[]; needs_sponsorship_now: boolean | null; needs_sponsorship_future: boolean | null; citizenships: string[]; permanent_resident_of: string[]; has_security_clearance: boolean | null };
   demographics: Record<"gender" | "race" | "hispanic" | "veteran" | "disability" | "pronouns" | "sexual_orientation" | "transgender", string>;
   declarations: Record<"adult" | "criminal_record" | "background_check" | "drug_test" | "restrictive_agreement" | "government_role", boolean | null>;
   policies: Record<string, Policy>; referral_source: string;
 }
 
+const suggest = async (text: string) => (await api<{ words: string[] }>("POST", "/profile/title-words", { text })).words;
 const uid = () => crypto.randomUUID().slice(0, 8);
 const TABS: [string, string][] = [["basics", "Basics"], ["education", "Education"], ["experience", "Experience and projects"], ["skills", "Skills"], ["preferences", "What you want"], ["authorization", "Legal and personal questions"]];
 const LEVELS: [string, string][] = [["high_school", "High school"], ["associate", "Associate"], ["bachelor", "Bachelor's"], ["master", "Master's"], ["phd", "PhD"], ["other", "Other"]];
@@ -150,8 +151,13 @@ export function ProfilePage({ tab = "basics" }: { tab?: string }) {
           <Section title="More"><List label="Languages you speak" value={p.languages} set={(v) => set({ ...p, languages: v })} /><List label="Certifications" lines value={p.certifications} set={(v) => set({ ...p, certifications: v })} /><List label="Awards" lines value={p.awards} set={(v) => set({ ...p, awards: v })} /></Section>
         </>}
         {current === "preferences" && <>
-          <Section title="Roles" text="Listings outside these are filtered out before any AI is used."><div className="grid">
-            <List label="Looking for" value={p.preferences.role_keywords} set={(v) => pref({ role_keywords: v })} hint="Words in the title, such as software, data" /><List label="Never these words" value={p.preferences.excluded_keywords} set={(v) => pref({ excluded_keywords: v })} />
+          <Section title="The internships you want" text="Write it the way you would tell a friend. The agent compares every listing with this.">
+            <Area label="In your own words" rows={5} value={p.preferences.description} set={(v) => pref({ description: v })} hint="For example: “Backend or data engineering, ideally in healthcare or climate. No sales, no hardware.”" />
+            <div className="row"><Button icon={Sparkles} disabled={p.preferences.description.trim().length < 3} run={async () => { const found = await suggest(p.preferences.description); pref({ role_keywords: [...new Set([...p.preferences.role_keywords, ...found])] }); }} done="Title words added below. Remove any that do not fit, then save.">Suggest title words</Button><span className="dim">Fills in the list below. Takes a few seconds.</span></div>
+            <List label="Words to look for in job titles" wide value={p.preferences.role_keywords} set={(v) => pref({ role_keywords: v })} hint="Separate with commas. Titles with one of these are checked first. Other roles are never prepared without asking you." />
+          </Section>
+          <Section title="Leave out" text="Listings that break these are skipped before any AI is used."><div className="grid">
+           <List label="Never these words" value={p.preferences.excluded_keywords} set={(v) => pref({ excluded_keywords: v })} />
             <List label="Never these companies" value={p.preferences.excluded_companies} set={(v) => pref({ excluded_companies: v })} /><List label="Terms" value={p.preferences.terms} set={(v) => pref({ terms: v })} hint="For example Summer 2027" />
           </div></Section>
           <Section title="Places"><div className="grid">
@@ -197,6 +203,10 @@ export function ProfilePage({ tab = "basics" }: { tab?: string }) {
       </ProfileTab>
       <SaveBar dirty={dirty} reset={() => { set(JSON.parse(saved)); setImported(false); }} save={async () => {
         const clean = { ...p, skills: p.skills.map((s) => ({ ...s, name: s.name.trim() })).filter((s) => s.name) };
+        // Without title words every listing waits in one long line, so they are worked out from the description.
+        if (clean.preferences.description.trim().length > 2 && clean.preferences.role_keywords.length === 0) {
+          try { clean.preferences = { ...clean.preferences, role_keywords: await suggest(clean.preferences.description) }; } catch { /* the description still counts */ }
+        }
         await api("PUT", "/profile", clean);
         set(clean); setSaved(JSON.stringify(clean)); setImported(false); refreshAll();
       }} />

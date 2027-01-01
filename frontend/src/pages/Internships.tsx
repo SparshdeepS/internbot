@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApi, type Brief, type Status } from "../api";
 import { ago, num, PLATFORMS } from "../format";
@@ -34,7 +34,7 @@ export function InternshipsPage() {
   const filtered = !!(q || status || platform || score);
   return (
     <>
-      <div className="head"><div><h1>Internships</h1><p>{data ? `${num(data.total)} ${filtered ? "match these filters" : "found so far"}` : "Loading"}</p></div></div>
+      <div className="head"><div><h1>Internships</h1><p>{data ? `${num(data.total)} ${filtered ? "match these filters" : "found so far"}` : "Loading"}</p></div><a className="btn" href="#/profile/preferences"><SlidersHorizontal size={15} aria-hidden />What I want</a></div>
       <div className="filters">
         <input type="search" aria-label="Search" placeholder="Company, title or location" value={typed} onChange={(e) => setTyped(e.target.value)} />
         <select aria-label="Status" value={status} onChange={pick("status")}><option value="">Any status</option>{STATUSES.map((s: Status) => <option key={s} value={s}>{statusName(s)}</option>)}</select>

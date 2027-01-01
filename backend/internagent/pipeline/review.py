@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from internagent.answers.resolver import save_approved
 from internagent.db.models import Application, Internship, Status, utcnow
 from internagent.events import POSSIBLY_SUBMITTED, record, transition
+from internagent.pipeline.control import SKIPPED_BY_YOU
 from internagent.pipeline.queue import enqueue
 
 
@@ -96,7 +97,7 @@ def act(s: Session, job: Internship, action: str) -> None:
     elif action == "reject":
         if status in POSSIBLY_SUBMITTED:
             raise ReviewError("this was already submitted")
-        transition(s, job, Status.REJECTED, "rejected by you")
+        transition(s, job, Status.REJECTED, SKIPPED_BY_YOU)
     elif action == "prepare":  # override a rejection or a low score
         if status == Status.REJECTED:
             transition(s, job, Status.ELIGIBLE, "overruled by you")

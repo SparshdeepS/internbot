@@ -91,6 +91,7 @@ class Skill(BaseModel):
 
 
 class Preferences(BaseModel):
+    description: str = Field("", max_length=2000)  # what the applicant wants, in their own words
     role_keywords: list[str] = Field(default_factory=list)
     excluded_keywords: list[str] = Field(default_factory=list)
     excluded_companies: list[str] = Field(default_factory=list)
@@ -239,7 +240,7 @@ class ProfileData(BaseModel):
                 "years of use for your skills",
                 not self.skills or any(s.years is not None for s in self.skills),
             ),
-            ("preferences", "roles you want", prefs.role_keywords),
+            ("preferences", "internships you want", prefs.role_keywords or prefs.description.strip()),
             ("preferences", "terms", prefs.terms),
             ("preferences", "available dates", prefs.available_from and prefs.available_until),
             ("preferences", "relocation", prefs.willing_to_relocate is not None),

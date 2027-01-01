@@ -46,7 +46,7 @@ export interface Overview {
   ai: { budget_usd: number; cost_usd: number; cached: number; models: { model: string; calls: number; input_tokens: number; output_tokens: number; cost_usd: number }[] };
   workers: { id: string; started_at: string; tasks: { kind: string; label: string; internship_id?: number }[] }[];
   queue: { kind: string; state: string; count: number }[];
-  setup: { profile_missing: string[]; undecided: string[]; finding: boolean; sources: number };
+  setup: { profile_missing: string[]; undecided: string[]; wanted: boolean; finding: boolean; sources: number };
 }
 export interface Source {
   id: number; platform: string; token: string; company: string; enabled: boolean; watchlisted: boolean; interval_minutes: number | null;

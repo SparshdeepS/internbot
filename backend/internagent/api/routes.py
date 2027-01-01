@@ -13,6 +13,7 @@ from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from internagent.ai.providers import ProviderError, build_provider
+from internagent.ai.service import AIInvalid, AIService, AIUnavailable
 from internagent.answers.resolver import question_key, save_approved
 from internagent.api import security
 from internagent.api.stats import overview
@@ -47,6 +48,7 @@ from internagent.discovery.adapters import ADAPTERS, source_from_url
 from internagent.documents.resumes import add_resume
 from internagent.events import record
 from internagent.mail import oauth
+from internagent.matching.wishes import title_words
 from internagent.pipeline import control, review
 from internagent.pipeline.queue import enqueue
 from internagent.profile.resume_parser import extract_text, suggest_profile
@@ -338,9 +340,26 @@ def get_profile(s: Session = DB) -> dict[str, Any]:
 
 @router.put("/profile")
 def put_profile(body: ProfileData, s: Session = DB) -> dict[str, Any]:
+    before = load_profile(s)
     save_profile(s, body)
     record(s, "profile", "Profile updated")
+    deciding = ("preferences", "education", "work_authorization")
+    if any(getattr(before, k) != getattr(body, k) for k in deciding) and (n := control.judge_again(s)):
+        record(s, "profile", f"What you want has changed: {n} internships will be judged again")
     return {"missing": body.missing_essentials()}
+
+
+class Wish(BaseModel):
+    text: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/profile/title-words")
+async def suggest_title_words(body: Wish) -> dict[str, list[str]]:
+    """Words for the title filter, suggested from the applicant's description. They confirm them in the form."""
+    try:
+        return {"words": await title_words(AIService(), body.text)}
+    except (AIUnavailable, AIInvalid) as exc:
+        raise HTTPException(503, f"The AI model could not suggest words: {exc}") from exc
 
 
 def _read(upload: UploadFile) -> bytes:

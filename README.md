@@ -62,9 +62,11 @@ internagent token
 4. **Settings.** Keep *Discovery only* until the matches look right, then switch to *Prepare, then ask*.
 5. Press **Start**.
 
-List every role word you want under *What you want*, including other names for it ("software", "developer", "backend"). Roles whose title matches none of them are never prepared by themselves. They appear under *Needs you, Possible matches*, like roles that fit only partly or could not be read.
+Under *Profile, What you want*, describe the internships you want in your own words, including what you do not want. The agent compares every listing with it. *Suggest title words* turns the description into words to look for in job titles; add other names for the same work if some are missing. After a change, listings without an application are judged again. Roles whose title matches none of them are never prepared by themselves. They appear under *Needs you, Possible matches*, like roles that fit only partly or could not be read.
 
 The first full pass over all employers takes a few hours, because every site is read slowly on purpose. Scoring on a local model takes several seconds per posting, so the first backlog can take a day or longer. Newest roles with a matching title go first.
+
+Each role is applied to once. Employers often list one role many times, for several cities or teams. The agent works on one of them and sets the others aside as *same role as another listing*. That also holds for a role you already applied to or skipped, even when it is posted again. To apply to another copy anyway, for example in a different city, open it under *Internships* and prepare it yourself. Once you have applied to one copy, the agent does not submit another.
 
 ## Practise on the mock portals
 

@@ -12,10 +12,11 @@ recovery marks it "submission unconfirmed" and it is never retried automatically
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -62,18 +63,116 @@ def submissions_today(session: Session) -> int:
     return session.scalar(select(func.count()).select_from(SubmitSlot).where(SubmitSlot.day == _day(utcnow()))) or 0
 
 
+SKIPPED_BY_YOU = "rejected by you"
+SAME_ROLE = "same role as another listing"
+_TAKEN = {
+    *POSSIBLY_SUBMITTED,
+    Status.ELIGIBLE,
+    Status.QUEUED,
+    Status.PREPARING,
+    Status.APPLYING,
+    Status.REQUIRES_REVIEW,
+}
+
+
+def _role(job: Internship) -> set[str]:
+    """The title without the place, which some employers append to every copy of a listing."""
+    words = job.title_key.split()
+    places = set(re.findall(r"[a-z0-9]+", " ".join(job.locations or []).lower()))
+    return {w for w in words if w not in places and w != "remote"} or set(words)
+
+
+def _same_employer(job: Internship) -> ColumnElement[bool]:
+    """Job boards write one employer as "Boston Dynamics" and as "bostondynamics"."""
+    return func.replace(Internship.company_key, " ", "") == job.company_key.replace(" ", "")
+
+
+def _other_season(job: Internship, other: Internship) -> bool:
+    return bool(job.terms and other.terms and not set(job.terms) & set(other.terms))
+
+
+_applied = Internship.id.in_(select(Application.internship_id).where(Application.submit_started_at.is_not(None)))
+
+
 def duplicate_of(session: Session, job: Internship) -> Internship | None:
-    """Another listing for the same title at the same company that may already have been applied to."""
-    return session.scalar(
+    """Another listing for the same role that may already have been applied to. The last check before submitting."""
+    rows = session.scalars(
         select(Internship)
         .where(
             Internship.id != job.id,
-            Internship.company_key == job.company_key,
-            Internship.title_key == job.title_key,
-            Internship.status.in_([*POSSIBLY_SUBMITTED, Status.APPLYING]),
+            _same_employer(job),
+            or_(Internship.status.in_([*POSSIBLY_SUBMITTED, Status.APPLYING]), _applied),
         )
-        .limit(1)
+        .order_by(Internship.id)
     )
+    return next((o for o in rows if _role(o) == _role(job) and not _other_season(job, o)), None)
+
+
+def same_role(session: Session, job: Internship) -> Internship | None:
+    """A listing for the same role at the same employer that is already being handled, was applied to, or was skipped.
+
+    Large employers list one role many times, once per city or team. Preparing each copy would mean answering the
+    same form again and again.
+    """
+    role = _role(job)
+    if role <= {"intern"}:
+        return None  # a bare "Intern" says nothing about the role
+    rows = session.scalars(
+        select(Internship)
+        .where(
+            Internship.id != job.id,
+            _same_employer(job),
+            or_(
+                Internship.status.in_(_TAKEN),
+                _applied,
+                (Internship.status == Status.REJECTED) & (Internship.status_reason == SKIPPED_BY_YOU),
+            ),
+        )
+        .order_by(Internship.id)
+    )
+    for other in rows:
+        if _other_season(job, other):
+            continue  # summer and fall are separate internships
+        if job.status == Status.QUEUED and other.status in (Status.QUEUED, Status.ELIGIBLE) and other.id > job.id:
+            continue  # two copies at the same stage: the first one goes ahead
+        if _role(other) == role:
+            return other
+    return None
+
+
+def release_copies(session: Session) -> int:
+    """Give a skipped copy its chance when the listing it repeated is gone."""
+    freed = 0
+    for job in session.scalars(
+        select(Internship).where(Internship.status == Status.REJECTED, Internship.status_reason.startswith(SAME_ROLE))
+    ).all():
+        if same_role(session, job) is None:
+            for step in (Status.EVALUATING, Status.DISCOVERED):
+                transition(session, job, step, "the other listing is gone")
+            session.flush()
+            freed += 1
+    return freed
+
+
+def judge_again(session: Session) -> int:
+    """After the applicant changed what they want, every listing without an application is judged afresh."""
+    result = session.execute(
+        update(Internship)
+        .where(
+            Internship.status.in_([Status.REJECTED, Status.REQUIRES_REVIEW, Status.ELIGIBLE]),
+            Internship.status_reason != SKIPPED_BY_YOU,
+            Internship.id.not_in(select(Application.internship_id)),
+        )
+        .values(
+            status=Status.DISCOVERED,
+            status_reason="what you want has changed",
+            status_changed_at=utcnow(),
+            score=None,
+            evaluation=None,
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+    return result.rowcount  # type: ignore[attr-defined, no-any-return]
 
 
 def check_quota(session: Session) -> None:

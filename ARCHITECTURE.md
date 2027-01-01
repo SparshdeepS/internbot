@@ -23,9 +23,11 @@ sources -> discovery -> internships -> rules -> AI evaluation -> decision
 
 ## Decisions
 
-**Status lives in one place.** `events.TRANSITIONS` lists every allowed change. `events.transition` is the only way to make one, and it writes the log entry in the same transaction.
+**Status lives in one place.** `events.TRANSITIONS` lists every allowed change. `events.transition` makes them one at a time and writes the log entry in the same transaction. The one exception is `control.judge_again`, which returns many listings without an application to *discovered* in a single statement with a single log entry.
 
 **A submission is announced before it happens.** `control.authorize_submit` checks the stop switch, real-submission switch, limits and duplicates, then commits a marker and a daily slot. Only then is the button pressed. If the process dies after that commit, the application becomes *submission unconfirmed* and a person decides. It is never retried. SQLite runs with `synchronous=FULL` so the marker survives power loss.
+
+**One application per role.** `discovery/engine.py` joins the same posting seen on several sites. Separate postings for one role stay separate rows, and `control.same_role` sets the later ones aside: before the model is asked, after it answered, and before a form is opened. `control.duplicate_of` is the last check before submit. A role is the employer, the title without places and seasons, and the term. Summer and fall are different internships, and a bare "Intern" never counts as the same role.
 
 **The switch limits the agent, not the applicant.** With real submissions off, the agent never presses submit on a real site, but *Finish it with me* works: a person presses it. The marker, duplicate check and emergency stop still apply. While the window is open, the agent fills only new questions and never restores a field the applicant cleared.
 

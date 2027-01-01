@@ -105,6 +105,7 @@ def overview(s: Session) -> dict[str, Any]:
         "setup": {
             "profile_missing": load_profile(s).missing_essentials(),
             "undecided": load_profile(s).undecided(),
+            "wanted": bool((prefs := load_profile(s).preferences).role_keywords or prefs.description.strip()),
             "finding": load_config(s).discovery.find_employers,
             "sources": s.scalar(select(func.count()).select_from(Source).where(Source.enabled)) or 0,
         },

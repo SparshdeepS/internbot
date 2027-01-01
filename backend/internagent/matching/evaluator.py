@@ -34,7 +34,7 @@ class Requirement(BaseModel):
 class Evaluation(BaseModel):
     requirements: list[Requirement] = Field(max_length=10)
     skill_alignment: Grade = Field(description="How well the applicant's skills fit the daily work")
-    role_fit: Grade = Field(description="How well the role fits the applicant's studies and interests")
+    role_fit: Grade = Field(description="How well the role fits what the applicant wants")
     confidence: float = Field(ge=0, le=1)
 
 
@@ -45,6 +45,8 @@ cite the IDs of facts that bear on it, then judge it.
 "met": a cited fact proves it. For "A or B" requirements, having either one is enough.
 "not_met": a mandatory skill or condition that the facts clearly lack or contradict. Otherwise "unclear".
 Grades: strong = does this kind of work already; good = most skills present; partial = some overlap; weak = little overlap.
+role_fit: compare the kind of work with what the applicant wants. strong = exactly that; weak = other work, or work they
+say they do not want. If they only name fields, any role in those fields is good or strong.
 Judge only from the facts given.
 {UNTRUSTED_NOTICE}"""
 
@@ -151,6 +153,11 @@ def score(
     if not kept:
         total = min(total, config.matching.auto_apply_threshold - 1)
         caps.append("no verifiable requirements were found in the posting")
+    if profile.preferences.description.strip() and evaluation.role_fit in ("weak", "partial"):
+        weak = evaluation.role_fit == "weak"
+        limit = config.matching.review_threshold if weak else config.matching.auto_apply_threshold
+        total = min(total, limit - 1)
+        caps.insert(0, "not the kind of internship you described" if weak else "only partly what you described")
     if not title_matches(job.title, profile):
         # Small models are generous: a merchandising role once scored 91 for a software student.
         total = min(total, config.matching.auto_apply_threshold - 1)
@@ -174,7 +181,9 @@ async def evaluate(
     listed = "\n".join(f"[{f.id}] {f.text}" for f in facts)
     prefs = profile.preferences
     interests = ", ".join(prefs.role_keywords) or "not stated"
-    user = f"Applicant facts:\n{listed}\n\nInterests: {interests}\n\nPosting:\n" + wrap(
+    if wish := prefs.description.strip():
+        interests = f"{wish}\n(Words in titles: {interests})"
+    user = f"Applicant facts:\n{listed}\n\nWhat the applicant wants: {interests}\n\nPosting:\n" + wrap(
         "posting", f"{job.title} at {job.company}\nLocation: {'; '.join(job.locations)}\n\n{job.description}", 9000
     )
     result = await ai.run(
@@ -192,7 +201,8 @@ async def evaluate(
 def decide(evaluation: dict[str, Any], job: Internship, config: AppConfig) -> tuple[Status, str]:
     value = evaluation["score"]
     if value < config.matching.review_threshold:
-        return Status.REJECTED, f"score {value:g} is below {config.matching.review_threshold}"
+        why = evaluation["caps"][0] if evaluation.get("caps") else f"below {config.matching.review_threshold}"
+        return Status.REJECTED, f"score {value:g}: {why}"
     if job.untrusted_flags:
         return Status.REQUIRES_REVIEW, "the posting contains text that tries to instruct AI tools"
     if value < config.matching.auto_apply_threshold:

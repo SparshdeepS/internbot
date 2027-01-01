@@ -1,5 +1,5 @@
 import { ArrowLeft, CheckCircle2, ExternalLink, HelpCircle, XCircle } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useApi, type Detail } from "../api";
 import { ago, PLATFORMS, sentence, show, when } from "../format";
 import { Loading, Notice, Problem, Score, StatusTag } from "../ui";
@@ -11,6 +11,11 @@ const MARK = {
 };
 export const SOURCES: Record<string, string> = {
   approved: "Your saved answer", profile: "Your profile", policy: "Your policy", ai: "Written by AI", ai_fallback: "Written by AI", document: "Document", blank: "Left blank",
+};
+/** Turns a mention such as "another listing (#34)" into a link to that internship. */
+export const linked = (text: string): ReactNode => {
+  const m = text.match(/^(.*?)another listing \(#(\d+)\)(.*)$/);
+  return m ? <>{m[1]}<a href={`#/internships/${m[2]}`}>another listing</a>{m[3]}</> : text;
 };
 const safe = (url: string) => (/^https?:\/\//.test(url) ? url : undefined);
 
@@ -28,7 +33,7 @@ export function InternshipPage({ id }: { id: number }) {
           <div><h1>{j.title}</h1><p>{j.company}{j.locations.length > 0 && `, ${j.locations.join("; ")}`}</p></div>
           <a className="btn" href={safe(j.url)} target="_blank" rel="noreferrer noopener"><ExternalLink size={15} aria-hidden />Open posting</a>
         </div>
-        <div className="row"><StatusTag status={j.status} />{j.status_reason && <span className="soft">{sentence(j.status_reason)}</span>}</div>
+        <div className="row"><StatusTag status={j.status} />{j.status_reason && <span className="soft">{linked(sentence(j.status_reason))}</span>}</div>
       </div>
       {j.status === "submission_unconfirmed" && <Notice tone="bad">Submit was pressed, but no confirmation was seen. Check your email or the employer's site, then say what happened. The agent will not try again by itself.</Notice>}
       {j.untrusted_flags.length > 0 && <Notice>This posting contains text that tries to give instructions to AI tools. The agent ignored it and needs you to decide.</Notice>}

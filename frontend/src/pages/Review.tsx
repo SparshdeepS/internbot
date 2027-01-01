@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, useApi, type ReviewCase, type ReviewItem } from "../api";
 import { ago, sentence, show } from "../format";
 import { Area, Button, Empty, Field, Loading, Notice, Problem, StatusTag, Tabs } from "../ui";
 import { Actions } from "./Actions";
-import { SOURCES } from "./Internship";
+import { linked, SOURCES } from "./Internship";
 
 export function ReviewPage({ selected, count, maybeCount }: { selected: number | null; count: number; maybeCount: number }) {
   const [tab, setTab] = useState("apps");
@@ -28,11 +28,6 @@ export function ReviewPage({ selected, count, maybeCount }: { selected: number |
   );
 }
 
-/** Turns a mention such as "(#34)" into a link to that internship. */
-const linked = (text: string): ReactNode => {
-  const m = text.match(/^(.*?)another listing \(#(\d+)\)(.*)$/);
-  return m ? <>{m[1]}<a href={`#/internships/${m[2]}`}>another listing</a>{m[3]}</> : text;
-};
 const starting = (i: ReviewItem): unknown => i.suggestion ?? (i.kind === "checkbox_group" ? [] : i.kind === "checkbox" ? undefined : "");
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
 

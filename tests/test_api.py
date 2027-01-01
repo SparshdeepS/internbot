@@ -10,9 +10,10 @@ from sqlalchemy import select
 from internagent.api import security
 from internagent.api.app import create_app
 from internagent.config import AgentState, get_secret, load_config, put_secret
-from internagent.db.models import Event, Internship, Job, Source, Status
+from internagent.db.models import Application, Event, Internship, Job, Source, Status
 from internagent.db.session import session_scope
 from internagent.events import transition
+from internagent.pipeline import review
 from tests.conftest import add_job, get_job, make_profile
 
 TOKEN = "test-token-for-pytest-only"
@@ -295,3 +296,24 @@ def test_found_employers(api):
     assert [x["token"] for x in api.get("/api/sources").json()] == ["zeta"]
     assert api.put("/api/employers", json={"enabled": False}).status_code == 204
     assert api.get("/api/employers").json()["enabled"] is False
+
+
+def test_changing_what_you_want_judges_old_listings_again(api, ready):
+    kept = {
+        k: add_job("http://x", canonical_key=k, title_key=k, status=k)
+        for k in ("rejected", "eligible", "requires_review", "submitted")
+    }
+    mine = add_job("http://x", canonical_key="skip", title_key="skip", status="eligible")
+    started = add_job("http://x", canonical_key="started", title_key="started", status="requires_review")
+    with session_scope() as s:
+        review.act(s, s.get_one(Internship, mine), "reject")
+        s.add(Application(internship_id=started, checkpoint={}))
+    body = api.get("/api/profile").json()["profile"]
+    assert api.put("/api/profile", json=body).status_code == 200  # nothing changed
+    assert get_job(kept["rejected"])[0].status == "rejected"
+    body["preferences"]["description"] = "Climate work, no sales"
+    assert api.put("/api/profile", json=body).status_code == 200
+    now = {k: get_job(i)[0].status for k, i in kept.items()}
+    assert now == {k: "submitted" if k == "submitted" else "discovered" for k in kept}
+    assert get_job(mine)[0].status == "rejected" and get_job(started)[0].status == "requires_review"
+    assert api.get("/api/overview").json()["setup"]["wanted"] is True

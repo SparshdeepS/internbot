@@ -103,6 +103,8 @@ class Stages:
             config, profile, rules = self._rules(s, job)
             if rules.rejections:
                 return self._reject(s, job, rules)
+            if other := control.same_role(s, job):
+                return self._skip_copy(s, job, other)
             thin = len(job.description) < 200
         if thin:
             try:
@@ -142,8 +144,16 @@ class Stages:
         with session_scope() as s:
             job = s.get_one(Internship, internship_id)
             job.evaluation, job.score = result, result["score"]
+            if other := control.same_role(s, job):  # a copy may have been judged in the meantime
+                return self._skip_copy(s, job, other)
             status, why = decide(result, job, config)
             transition(s, job, status, why)
+
+    @staticmethod
+    def _skip_copy(s: Session, job: Internship, other: Internship) -> None:
+        job.evaluation = (job.evaluation or {}) | {"same_as": other.id}
+        where = "that you skipped" if other.status == Status.REJECTED else f"(#{other.id})"
+        transition(s, job, Status.REJECTED, f"{control.SAME_ROLE} {where}")
 
     @staticmethod
     def _reject(s: Session, job: Internship, rules: Any) -> None:
@@ -171,6 +181,8 @@ class Stages:
             if app.submit_started_at:
                 transition(s, job, Status.REQUIRES_REVIEW, "a submission was already started")
                 return
+            if not requested and not job.application and (copy := control.same_role(s, job)):
+                return self._skip_copy(s, job, copy)
             if other := control.duplicate_of(s, job):
                 app.review_items = [
                     review_item(
@@ -200,6 +212,11 @@ class Stages:
                     return transition(s, job, Status.REQUIRES_REVIEW, why)
                 job.status_reason = why
                 record(s, "assist", f"{job.company}: {why}", level="warning", internship_id=job.id)
+                return
+            if other := control.duplicate_of(s, job):
+                if job.status != Status.REQUIRES_REVIEW:
+                    transition(s, job, Status.REQUIRES_REVIEW)
+                job.status_reason = f"you may already have applied to this role through another listing (#{other.id})"
                 return
             app = job.application or Application(internship_id=job.id, checkpoint={})
             s.add(app)
@@ -410,6 +427,7 @@ class Stages:
                     Blob.mime == "application/pdf", Blob.id.not_in(used), Blob.created_at < now - timedelta(days=1)
                 )
             )
+            control.release_copies(s)
             s.execute(delete(Job).where(Job.state.in_(["done", "dead"]), Job.finished_at < now - timedelta(days=14)))
             s.execute(delete(AICache).where(AICache.created_at < now - timedelta(days=90)))
             # The row stays so the listing is not rediscovered as new; only its bulk is dropped.

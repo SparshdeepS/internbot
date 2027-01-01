@@ -105,7 +105,7 @@ def merge(session: Session, source: Source, result: FetchResult, config: AppConf
             sighting.last_seen_at, sighting.missing_count = now, 0
             row = sighting.internship
             _refresh(row, item)
-            if row.status == Status.CLOSED:
+            if row.status == Status.CLOSED and not (row.application and row.application.submit_started_at):
                 transition(session, row, Status.DISCOVERED, "listing reopened")
             stats.updated += 1
             continue

@@ -17,11 +17,13 @@ Updated 2027-01-01. Version 0.1.0.
 
 ## Tested
 
-- **Automated: 267 tests, all passing** on macOS with Python 3.13. They cover discovery, duplicates, rules, AI output checks, question mapping, form filling in real Chromium, résumé choice, confirmation, email, API and security.
+- **Automated: 296 tests, all passing** on macOS with Python 3.13. They cover discovery, duplicates, rules, AI output checks, question mapping, form filling in real Chromium, résumé choice, confirmation, email, API and security.
 - **Crash recovery:** the worker process is killed before, during and after submit. Each case ends with at most one submission.
 - **Whole workflow on mock portals** through the dashboard, from an empty install: résumé import, source, discovery, scoring by Qwen, questions, approval, confirmation.
 - **Fill only:** the full path through *Finish it with me* on the mock Greenhouse form, in a visible window and in automated tests: everything filled in, nothing submitted until a person clicks.
 - **Finding employers, live and read-only (2027-01-01):** 3,838 job boards found within seconds of pressing Start on an empty install, and about 2,600 internships after roughly ten minutes. Pace: about 11 boards a minute for the largest employers and 65 a minute for the rest, so two to three hours for a full pass is an estimate. A full pass was not run.
+- **Your own description, with the real `qwen3:4b`:** for "Backend or data engineering, ideally in healthcare or climate. No sales, no hardware", two fitting sample postings passed, and a sales, a hardware and a frontend one were turned down.
+- **Fresh install, live and read-only (2027-01-01):** 641 internships in under a minute, with data engineering roles judged first. No application was opened.
 - **Live, read-only:** job listings from Greenhouse, Lever, Ashby, SmartRecruiters, Workday and a GitHub list. Three real application forms were read, with nothing entered.
 - **Live Qwen (`qwen3:4b`, Apple M5):** about 6 s to score a posting, 1 to 4 s for an answer or cover letter.
 

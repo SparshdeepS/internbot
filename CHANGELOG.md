@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- *What you want* starts with a description in your own words. Listings are compared with it, and a local model can turn it into words to look for in titles.
+- One application per role: copies of a role for other cities or teams, and roles posted again after you applied or skipped them, are set aside.
+- Changing what you want judges earlier listings again.
+- Title words match both forms, such as "data engineering" and "Data Engineer".
 - Dashboard polish: Settings is split into tabs, filters survive opening an internship and going back, the log shows dates, statuses are colored, narrow screens have their own list layout, and menus look the same on Windows and Mac.
 - Start files for Mac and Windows install everything, start the agent and open the dashboard. Data is kept outside the program folder, so updating is replacing the folder.
 - The built dashboard is part of the repository, so Node is only needed to change it.

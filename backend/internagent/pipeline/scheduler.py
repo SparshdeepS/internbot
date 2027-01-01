@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 
 from sqlalchemy import func, or_, select, true
@@ -63,11 +64,13 @@ def tick() -> None:
         waiting = select(func.count()).select_from(Job).where(Job.kind == "evaluate", Job.state == "queued")
         if (s.scalar(waiting) or 0) < 50:
             # A local model needs seconds per posting, so titles that name a wanted role go first.
-            words = [w for w in profile.preferences.role_keywords if w.strip()]
+            words = [
+                re.sub(r"(?<=engineer)ing$|(?<=\w{3})s$", "", w.strip().lower())
+                for w in profile.preferences.role_keywords
+                if w.strip()
+            ]
             wanted = (
-                or_(*(func.lower(Internship.title).contains(w.strip().lower(), autoescape=True) for w in words))
-                if words
-                else true()
+                or_(*(func.lower(Internship.title).contains(w, autoescape=True) for w in words)) if words else true()
             )
             rows = s.execute(
                 select(Internship.id, Internship.posted_at, Internship.id.in_(watched), wanted)

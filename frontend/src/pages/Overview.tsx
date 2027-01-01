@@ -38,6 +38,7 @@ export function OverviewPage({ data: o, error, reload }: Props) {
   ];
   const todo = [
     o.setup.profile_missing.length > 0 && <li key="p">Fill in your <a href="#/profile">profile</a>. Still missing: {o.setup.profile_missing.join(", ")}.</li>,
+    !o.setup.wanted && <li key="w"><a href="#/profile/preferences">Describe the internships you want</a>. Until you do, every kind counts as a match.</li>,
     o.setup.undecided.length > 0 && <li key="l">Answer these <a href="#/profile/authorization">once for every employer</a>: {o.setup.undecided.join(", ")}.</li>,
     o.setup.sources === 0 && !o.setup.finding && <li key="s">Add at least one <a href="#/sources">source</a> to watch for internships.</li>,
   ].filter(Boolean);

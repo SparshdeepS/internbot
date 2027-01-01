@@ -573,3 +573,15 @@ async def test_finish_with_me_fills_everything_and_never_submits(portal, ready, 
     else:
         [sub] = portal.submissions
         assert app.submitted_manually and sub["data"]["first_name"] == "Jo" and sub["data"]["last_name"] == "Rivera"
+
+
+async def test_copies_of_one_role_lead_to_one_submission(portal, ready):
+    """The whole agent, allowed to submit on the mock portal, with the same role listed for three cities."""
+    cities = ("Austin, TX", "Denver, CO", "Boston, MA")
+    ids = [
+        add_job(portal.url, status="discovered", company="Medlane", canonical_key=city, locations=[city])
+        for city in cities
+    ]
+    done = lambda: sorted(get_job(i)[0].status for i in ids) == ["rejected", "rejected", "submitted"]  # noqa: E731
+    await until(done, pool(), 40)
+    assert len(portal.submissions) == 1
