@@ -1,0 +1,46 @@
+# docker compose up -d                        agent, using Ollama on this computer
+# docker compose --profile ollama up -d       also run Ollama in a container
+# docker compose --profile postgres up -d     also run PostgreSQL (set the variables below in .env)
+services:
+  agent:
+    build: { context: ., dockerfile: deploy/Dockerfile }
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    ports: ["127.0.0.1:${INTERNAGENT_PORT:-8484}:8484"]
+    volumes: ["agent-data:/data"]
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      INTERNAGENT_ALLOW_REAL_SUBMISSIONS: ${INTERNAGENT_ALLOW_REAL_SUBMISSIONS:-false}
+      INTERNAGENT_DEFAULT_AI_URL: ${INTERNAGENT_DEFAULT_AI_URL:-http://host.docker.internal:11434}
+      INTERNAGENT_DEFAULT_AI_MODEL: ${INTERNAGENT_DEFAULT_AI_MODEL:-qwen3:4b}
+      # Chromium's own sandbox needs privileges this container does not have. The container is the boundary.
+      INTERNAGENT_BROWSER_SANDBOX: "false"
+      INTERNAGENT_DATABASE_URL: ${INTERNAGENT_DATABASE_URL:-}
+      INTERNAGENT_SECRET_KEY: ${INTERNAGENT_SECRET_KEY:-}
+      INTERNAGENT_ADMIN_TOKEN: ${INTERNAGENT_ADMIN_TOKEN:-}
+      INTERNAGENT_ALLOWED_HOSTS: ${INTERNAGENT_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      INTERNAGENT_COOKIE_SECURE: ${INTERNAGENT_COOKIE_SECURE:-false}
+      TZ: ${TZ:-UTC}
+
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama
+    restart: unless-stopped
+    volumes: ["ollama:/root/.ollama"]
+
+  postgres:
+    profiles: [postgres]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: internagent
+      POSTGRES_DB: internagent
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U internagent"], interval: 10s, timeout: 5s, retries: 5 }
+
+volumes: { agent-data: {}, ollama: {}, postgres: {} }
