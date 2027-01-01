@@ -1,5 +1,5 @@
 import { Activity, BriefcaseBusiness, FileText, Inbox, LayoutDashboard, LogOut, OctagonX, Pause, Play, Rss, Settings as Cog, UserRound, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, useApi, type Overview as Data } from "./api";
 import { DocumentsPage } from "./pages/Documents";
 import { InternshipPage } from "./pages/Internship";
@@ -55,16 +55,18 @@ export function App() {
 function Login({ done }: { done: () => void }) {
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    try { await api("POST", "/login", { token }); done(); } catch (err) { setError((err as Error).message); }
+    setBusy(true);
+    try { await api("POST", "/login", { token: token.trim() }); done(); } catch (err) { setError((err as Error).message); setBusy(false); }
   };
   return (
     <div className="login">
       <form onSubmit={submit}>
-        <div><h1>Internship agent</h1><p className="soft">Sign in with the token from your computer. Run <code>internagent token</code> to see it.</p></div>
+        <div className="stack" style={{ gap: 14 }}><img src="/favicon.svg" width="40" height="40" alt="" /><div><h1>Internship agent</h1><p className="soft">Paste the login token from the window that started the agent. Running <code>internagent token</code> shows it too.</p></div></div>
         <Text label="Login token" type="password" autoFocus autoComplete="current-password" value={token} set={setToken} aria-invalid={!!error} hint={error && <span style={{ color: "var(--bad)" }}>{error}</span>} />
-        <button className="btn primary" disabled={!token}>Sign in</button>
+        <button className="btn primary" disabled={!token.trim() || busy}>{busy ? "Signing in" : "Sign in"}</button>
       </form>
     </div>
   );
@@ -75,10 +77,16 @@ function Shell() {
   const overview = useApi<Data>("/overview", 4000);
   const o = overview.data;
   const name = NAV.find(([k]) => k === route.page)?.[1];
+  const nav = useRef<HTMLElement>(null);
+  // On a narrow screen the menu scrolls sideways, so the current page is brought into view.
+  useEffect(() => {
+    const here = nav.current?.querySelector<HTMLElement>("[aria-current]");
+    if (here && nav.current) nav.current.scrollLeft = here.offsetLeft - (nav.current.clientWidth - here.offsetWidth) / 2;
+  }, [route.page, !!o]);
   useEffect(() => { document.title = `${o?.totals.review ? `(${o.totals.review}) ` : ""}${name ?? "Internship"} · Internship agent`; }, [name, o?.totals.review]);
   return (
     <div className="shell">
-      <nav className="side" aria-label="Main">
+      <nav className="side" aria-label="Main" ref={nav}>
         <div className="brand"><img src="/favicon.svg" width="22" height="22" alt="" />Internship agent</div>
         {NAV.map(([key, label, Icon]) => (
           <a key={key} href={`#/${key}`} aria-current={route.page === key ? "page" : undefined}>
@@ -92,9 +100,9 @@ function Shell() {
         <div className="bar">
           {o && <>
             <span className={`state ${o.agent_state}`}>{{ running: "Running", paused: "Paused", stopped: "Stopped" }[o.agent_state]}</span>
-            <a className="soft" href="#/settings">{MODES[o.mode]}</a>
-            <span className="dim hide-s">{o.today.submitted} of {o.today.limit} submitted today</span>
-            {!o.real_submissions && <span className="tag" title="The agent fills in forms and never presses submit on a real site">Fill only: you press submit</span>}
+            <a className="soft" href="#/settings" title="Change what the agent may do">{MODES[o.mode]}</a>
+            <span className="dim hide-m">{o.today.submitted} of {o.today.limit} submitted today</span>
+            {!o.real_submissions && <span className="dim hide-m" title="The agent fills in forms and never presses submit on a real site">Fill only: you press submit</span>}
             {o.agent_state === "running" && o.workers.length === 0 && <span className="tag bad">No worker is running</span>}
             <span className="push row">
               {o.agent_state === "running"
@@ -106,8 +114,8 @@ function Shell() {
         </div>
         <main key={route.page === "internships" ? `internships${route.id ?? ""}` : route.page}>
           {route.page === "internships" && route.id ? <InternshipPage id={Number(route.id)} />
-            : route.page === "internships" ? <InternshipsPage query={route.query} />
-            : route.page === "review" ? <ReviewPage selected={route.id ? Number(route.id) : null} maybeCount={o?.totals.maybe ?? 0} />
+            : route.page === "internships" ? <InternshipsPage />
+            : route.page === "review" ? <ReviewPage selected={route.id ? Number(route.id) : null} count={o?.totals.review ?? 0} maybeCount={o?.totals.maybe ?? 0} />
             : route.page === "log" ? <LogPage />
             : route.page === "profile" ? <ProfilePage tab={route.id} />
             : route.page === "documents" ? <DocumentsPage />

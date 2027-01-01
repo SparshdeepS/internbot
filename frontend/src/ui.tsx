@@ -1,5 +1,5 @@
 import {
-  AlertTriangle, Ban, Check, CircleDashed, Clock, HelpCircle, Loader2, Mail, MessageSquare, Search, Send, ThumbsUp, Trophy, X, XCircle, type LucideIcon,
+  AlertTriangle, Ban, Check, CircleDashed, Clock, HelpCircle, Info, Loader2, Mail, MessageSquare, Search, Send, ThumbsUp, Trophy, X, XCircle, type LucideIcon,
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { refreshAll, type Status } from "./api";
@@ -151,13 +151,27 @@ export function Problem({ text, retry }: { text: string; retry: () => void }) {
 }
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <div className="empty"><h3>{title}</h3>{children}</div>;
 export const Notice = ({ tone = "warn", children }: { tone?: "warn" | "calm" | "bad"; children: ReactNode }) => (
-  <div className={`notice ${tone}`}><AlertTriangle size={16} aria-hidden /><div>{children}</div></div>
+  <div className={`notice ${tone}`}>{tone === "calm" ? <Info size={16} aria-hidden /> : <AlertTriangle size={16} aria-hidden />}<div>{children}</div></div>
 );
 
-export function Tabs({ value, set, items }: { value: string; set: (v: string) => void; items: [string, string][] }) {
+/** One settings or profile topic: its name on the left, its fields on the right. */
+export const Section = ({ title, text, children }: { title: string; text?: ReactNode; children: ReactNode }) => <section className="section"><header><h2>{title}</h2>{text && <p>{text}</p>}</header><div>{children}</div></section>;
+
+/** Tabs, with the arrow keys moving between them. A count shows how many items wait inside. */
+export function Tabs({ value, set, items }: { value: string; set: (v: string) => void; items: [string, string, number?][] }) {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => { bar.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [value]);
+  const move = (e: React.KeyboardEvent) => {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = (items.findIndex(([k]) => k === value) + step + items.length) % items.length;
+    set(items[next][0]);
+    (bar.current?.children[next] as HTMLElement | undefined)?.focus();
+  };
   return (
-    <div className="tabs" role="tablist">
-      {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => set(k)}>{l}</button>)}
+    <div className="tabs" role="tablist" ref={bar} onKeyDown={move}>
+      {items.map(([k, l, n]) => <button key={k} type="button" role="tab" aria-selected={value === k} tabIndex={value === k ? 0 : -1} onClick={() => set(k)}>{l}{!!n && <span className="n-in">{n}</span>}</button>)}
     </div>
   );
 }

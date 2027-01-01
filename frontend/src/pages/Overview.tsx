@@ -21,7 +21,7 @@ function bucket(rows: Overview["activity"], key: "discovered" | "submitted", wee
 }
 
 const Rate = ({ label, value, base }: { label: string; value: number | null; base: string }) => (
-  <div><dt>{label}</dt><dd>{value === null ? <span className="dim">No data yet</span> : <>{value}% <span className="dim">{base}</span></>}</dd></div>
+  <div><dt>{label}<span>{base}</span></dt><dd>{value === null ? <span className="dim">No data yet</span> : <b>{value}%</b>}</dd></div>
 );
 
 export function OverviewPage({ data: o, error, reload }: Props) {
@@ -51,18 +51,18 @@ export function OverviewPage({ data: o, error, reload }: Props) {
           <a key={label} href={href} className={tone}><b>{compact(n)}</b><span>{tone === "hot" && <AlertTriangle size={13} aria-hidden />}{tone === "err" && <XCircle size={13} aria-hidden />}{label}</span></a>
         ))}
       </div>
-      <div className="lead">
+      <div className="lead even">
         <section className="panel">
           <div className="top"><h2>Waiting for you</h2>{t.review > 0 && <a href="#/review">Open all {num(t.review)}</a>}</div>
-          {!review.data ? <Loading rows={3} /> : review.data.length === 0 ? <p className="dim">Nothing needs your attention.</p> : (
-            <ul className="list">{review.data.slice(0, 5).map((r) => (
-              <li key={r.id}><div><a href={`#/review/${r.id}`}>{r.company}: {r.title}</a><p className="soft">{sentence(r.status_reason)}</p></div><span className="dim" style={{ whiteSpace: "nowrap" }}>{ago(r.status_changed_at)}</span></li>
+          {!review.data ? <Loading rows={3} /> : review.data.length === 0 ? <p className="dim">Nothing needs you right now. Questions and filled-in forms appear here.</p> : (
+            <ul className="rows">{review.data.slice(0, 5).map((r) => (
+              <li key={r.id}><a href={`#/review/${r.id}`}><span><b>{r.title}</b><span className="soft">{r.company}</span></span><span className="dim">{sentence(r.status_reason)}<br />{ago(r.status_changed_at)}</span></a></li>
             ))}</ul>
           )}
         </section>
         <section className="panel">
           <div className="top"><h2>Success rates</h2></div>
-          <dl className="facts">
+          <dl className="facts rates">
             <Rate label="Submissions completed" value={o.rates.submission} base="of finished attempts" />
             <Rate label="Employer responded" value={o.rates.response} base="of submitted" />
             <Rate label="Reached interview" value={o.rates.interview} base="of submitted" />
@@ -93,8 +93,8 @@ export function OverviewPage({ data: o, error, reload }: Props) {
           {o.ai.cached > 0 && <p className="dim" style={{ marginTop: 8 }}>{num(o.ai.cached)} more answered from cache.</p>}
         </section>
         <section className="panel">
-          <div className="top"><h2>Workers</h2><span className="soft">{o.queue.filter((q) => q.state === "queued").reduce((n, q) => n + q.count, 0)} jobs waiting</span></div>
-          {o.workers.length === 0 ? <Empty title="No worker is running"><p>Start one with <code>internagent serve</code> or <code>internagent worker</code>.</p></Empty> : o.workers.map((w) => (
+          <div className="top"><h2>Workers</h2><span className="soft">{num(o.queue.filter((q) => q.state === "queued").reduce((n, q) => n + q.count, 0))} tasks waiting</span></div>
+          {o.workers.length === 0 ? <Empty title="No worker is running"><p>Open the start file again, or run <code>internagent serve</code>.</p></Empty> : o.workers.map((w) => (
             <div key={w.id} className="stack tight">
               <p className="soft">Started {ago(w.started_at)}</p>
               {w.tasks.length === 0 ? <p className="dim">Idle. Checks for work every few seconds.</p> : (

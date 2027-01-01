@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Dashboard polish: Settings is split into tabs, filters survive opening an internship and going back, the log shows dates, statuses are colored, narrow screens have their own list layout, and menus look the same on Windows and Mac.
 - Start files for Mac and Windows install everything, start the agent and open the dashboard. Data is kept outside the program folder, so updating is replacing the folder.
 - The built dashboard is part of the repository, so Node is only needed to change it.
 - The agent finds employers by itself from public lists and reads their job boards every day. Sources shows the progress.

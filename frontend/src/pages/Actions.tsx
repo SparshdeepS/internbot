@@ -16,6 +16,7 @@ export function Actions({ job, ready, duplicate, asking, blocked }: { job: Brief
   );
   if (["submitted", "assessment", "interview", "offer", "employer_rejected"].includes(s)) return (
     <div className="row">
+      <span className="soft">Heard back?</span>
       {[["assessment", "Got an assessment"], ["interview", "Got an interview"], ["offer", "Got an offer"], ["employer_rejected", "Turned down"]].filter(([k]) => k !== s).map(([k, l]) => <Button key={k} run={go(k)} done="Updated">{l}</Button>)}
     </div>
   );

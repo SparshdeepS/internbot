@@ -2,7 +2,7 @@ import { Plus, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, refreshAll, useApi } from "../api";
 import { sentence } from "../format";
-import { Area, Button, Field, List, Loading, Notice, Num, Problem, SaveBar, Select, Tabs, Text, Toggle, useToast } from "../ui";
+import { Area, Button, Field, List, Loading, Notice, Num, Problem, SaveBar, Section, Select, Tabs, Text, Toggle, useToast } from "../ui";
 
 interface Education { id: string; school: string; country: string; degree_level: string; degree: string; majors: string[]; minors: string[]; gpa: number | null; gpa_scale: number; start: string | null; graduation: string | null; coursework: string[] }
 interface Experience { id: string; company: string; title: string; location: string; start: string | null; end: string | null; bullets: string[]; skills: string[] }
@@ -44,7 +44,6 @@ const YesNo = ({ label, value, set, hint }: { label: string; value: boolean | nu
   <Select label={label} hint={hint} value={yesNo(value)} set={(v) => set(v === "" ? null : v === "yes")} options={[["", "Not answered"], ["yes", "Yes"], ["no", "No"]]} />;
 const DateField = ({ label, value, set, hint }: { label: string; value: string | null; set: (v: string | null) => void; hint?: string }) =>
   <Text label={label} type="date" hint={hint} value={value ?? ""} set={(v) => set(v || null)} />;
-const Section = ({ title, text, children }: { title: string; text?: ReactNode; children: ReactNode }) => <section className="section"><header><h2>{title}</h2>{text && <p>{text}</p>}</header><div>{children}</div></section>;
 
 /** Repeating entries with add and remove. */
 function Entries<T extends { id: string }>({ items, set, blank, name, children }: { items: T[]; set: (v: T[]) => void; blank: () => T; name: string; children: (item: T, patch: (p: Partial<T>) => void) => ReactNode }) {
@@ -172,7 +171,7 @@ export function ProfilePage({ tab = "basics" }: { tab?: string }) {
             <List label="Permanent resident of" value={p.work_authorization.permanent_resident_of} set={(v) => auth({ permanent_resident_of: v })} /><YesNo label="Need sponsorship now" value={p.work_authorization.needs_sponsorship_now} set={(v) => auth({ needs_sponsorship_now: v })} />
             <YesNo label="Need sponsorship later" value={p.work_authorization.needs_sponsorship_future} set={(v) => auth({ needs_sponsorship_future: v })} /><YesNo label="Hold a security clearance" value={p.work_authorization.has_security_clearance} set={(v) => auth({ has_security_clearance: v })} />
           </div></Section>
-          <Section title="Background and legal" text="If you answer yes to one of the “any” questions, the agent asks you each time, because that answer needs an explanation."><div className="grid">
+          <Section title="Background and legal" text="If you answer yes to one of the “any” questions, the agent asks you each time, because that answer needs an explanation."><div className="grid level">
             <YesNo label="Are you 18 or older?" value={p.declarations.adult} set={(v) => declare({ adult: v })} />
             <YesNo label="Any arrests, convictions or pending charges?" value={p.declarations.criminal_record} set={(v) => declare({ criminal_record: v })} />
             <YesNo label="Would you agree to a background check?" value={p.declarations.background_check} set={(v) => declare({ background_check: v })} />
@@ -188,7 +187,7 @@ export function ProfilePage({ tab = "basics" }: { tab?: string }) {
           <Section title="How to use these answers" text="AI never answers these questions. Nothing above goes on a form until its rule here says so.">
             {UPFRONT.some((k) => !p.policies[k]) && <div className="row"><Button look="primary" onClick={() => set({ ...p, policies: { ...Object.fromEntries(UPFRONT.map((k) => [k, { action: "answer", value: "" }])), ...p.policies } as Profile["policies"] })}>Use my answers for every employer</Button><span className="dim">Sets each undecided rule to “Answer for me”.</span></div>}
             {POLICIES.map(([k, label, text]) => { const r = policy(k), open = UPFRONT.includes(k) && !p.policies[k]; return (
-              <div className="row between" key={k} style={{ alignItems: "flex-start", borderBottom: "1px solid #20252a", paddingBottom: 14 }}>
+              <div className="row between" key={k} style={{ alignItems: "flex-start", borderBottom: "1px solid var(--line-0)", paddingBottom: 14 }}>
                 <div style={{ flex: "1 1 260px" }}><h3>{label}</h3><p className="hint">{text}</p>
                   {k === "work_authorization" && r.action === "answer" && <div style={{ marginTop: 8 }}><Text label="Visa or status, if a form asks for it" value={r.value} set={(v) => setPolicy(k, { value: v })} hint="Leave empty to be asked" /></div>}</div>
                 <select aria-label={`Rule for ${label}`} style={{ width: 200 }} value={open ? "" : r.action} onChange={(e) => setPolicy(k, { action: e.target.value as Policy["action"] })}>{open && <option value="" disabled>Not decided yet</option>}<option value="review">Ask me every time</option><option value="answer">Answer for me</option><option value="decline">Decline or leave blank</option></select>

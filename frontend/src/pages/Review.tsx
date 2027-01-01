@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, useApi, type ReviewCase, type ReviewItem } from "../api";
 import { ago, sentence, show } from "../format";
 import { Area, Button, Empty, Field, Loading, Notice, Problem, StatusTag, Tabs } from "../ui";
 import { Actions } from "./Actions";
 import { SOURCES } from "./Internship";
 
-export function ReviewPage({ selected, maybeCount }: { selected: number | null; maybeCount: number }) {
+export function ReviewPage({ selected, count, maybeCount }: { selected: number | null; count: number; maybeCount: number }) {
   const [tab, setTab] = useState("apps");
   const maybe = tab === "maybe";
   const { data, error, reload } = useApi<ReviewCase[]>(maybe ? "/review?maybe=true" : "/review", 6000);
@@ -14,12 +14,12 @@ export function ReviewPage({ selected, maybeCount }: { selected: number | null; 
   return (
     <>
       <div className="head"><div><h1>Needs you</h1><p>The agent stopped here because it will not guess. Answers you save are reused, so each question should come up once.</p></div></div>
-      <Tabs value={tab} set={setTab} items={[["apps", "Applications"], ["maybe", `Possible matches${maybeCount ? ` (${maybeCount})` : ""}`]]} />
+      <Tabs value={tab} set={setTab} items={[["apps", "Applications", count], ["maybe", "Possible matches", maybeCount]]} />
       {error && <Problem text={error} retry={reload} />}
       {!current ? <div className="panel">{maybe ? <Empty title="No uncertain matches"><p>Roles that fit only partly, or that the agent could not read, appear here. Prepare the ones you like.</p></Empty> : <Empty title="You are all caught up"><p>Questions, CAPTCHAs and filled-in forms appear here when the agent needs you.</p></Empty>}</div> : (
         <div className="review">
           <div className="panel flush cases">{data.map((c) => (
-            <button key={c.id} aria-current={c.id === current.id} onClick={() => { location.hash = `#/review/${c.id}`; }}><b>{c.company}</b><span>{c.title}</span>{c.status === "submission_unconfirmed" ? <StatusTag status={c.status} /> : <span className="dim clip">{sentence(c.status_reason)}</span>}</button>
+            <button key={c.id} aria-current={c.id === current.id} onClick={() => { location.hash = `#/review/${c.id}`; }}><b>{c.title}</b><span>{c.company}</span>{c.status === "submission_unconfirmed" ? <StatusTag status={c.status} /> : <span className="dim clip">{sentence(c.status_reason)}</span>}</button>
           ))}</div>
           <Case key={`${current.id}-${current.status_changed_at}`} job={current} />
         </div>
@@ -28,6 +28,11 @@ export function ReviewPage({ selected, maybeCount }: { selected: number | null; 
   );
 }
 
+/** Turns a mention such as "(#34)" into a link to that internship. */
+const linked = (text: string): ReactNode => {
+  const m = text.match(/^(.*?)another listing \(#(\d+)\)(.*)$/);
+  return m ? <>{m[1]}<a href={`#/internships/${m[2]}`}>another listing</a>{m[3]}</> : text;
+};
 const starting = (i: ReviewItem): unknown => i.suggestion ?? (i.kind === "checkbox_group" ? [] : i.kind === "checkbox" ? undefined : "");
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0);
 
@@ -46,10 +51,10 @@ function Case({ job }: { job: ReviewCase }) {
   });
   return (
     <div className="panel stack">
-      <div className="row between"><div><h2>{job.title}</h2><p className="soft">{job.company}, changed {ago(job.status_changed_at)}</p></div><a href={`#/internships/${job.id}`}>Full details</a></div>
-      {questions.length === 0 && <p>{sentence(job.status_reason || "The agent needs a decision.")}</p>}
+      <div className="row between"><div><h2>{job.title}</h2><p className="soft">{job.company}{job.locations.length > 0 && `, ${job.locations.slice(0, 2).join("; ")}`}. Stopped {ago(job.status_changed_at)}.</p></div><a href={`#/internships/${job.id}`}>Full details</a></div>
+      {questions.length === 0 && job.status !== "submission_unconfirmed" && !notes.some((n) => n.category !== "approval") && <p>{sentence(job.status_reason || "The agent needs a decision.")}</p>}
       {job.status === "submission_unconfirmed" && <Notice tone="bad">Submit was pressed, but the site showed no confirmation. Check your email or the employer's site first. The agent will not try again by itself.</Notice>}
-      {notes.filter((n) => n.category !== "approval").map((n, i) => <Notice key={i}>{sentence(n.reason)}.{HELP[n.category] && ` ${HELP[n.category]}`}</Notice>)}
+      {notes.filter((n) => n.category !== "approval").map((n, i) => <Notice key={i}>{linked(sentence(n.reason))}.{HELP[n.category] && ` ${HELP[n.category]}`}</Notice>)}
       {questions.length > 0 && job.status === "requires_review" ? (
         <form onSubmit={(e) => e.preventDefault()}>
           {questions.map((i) => (
@@ -66,7 +71,7 @@ function Case({ job }: { job: ReviewCase }) {
       ) : null}
       {ready && app && <div><h3>What will be sent</h3>{app.answers.map((a, i) => <div className="qa" key={i}><span className="soft">{a.section && `${a.section}: `}{a.question}</span><span>{a.text ?? show(a.value)}</span><span className="dim">{SOURCES[a.source] ?? a.source}</span></div>)}
         {app.documents.length > 0 && <p style={{ marginTop: 10 }}>Attached: {app.documents.map((d, i) => <span key={d.id}>{i > 0 && ", "}<a href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">{d.filename}</a></span>)}</p>}</div>}
-      <div style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}><Actions job={job} ready={ready} asking={questions.length > 0} blocked={notes.some((n) => ["captcha", "mfa", "account"].includes(n.category))} duplicate={notes.some((n) => n.category === "duplicate")} /></div>
+      <div className="decide"><Actions job={job} ready={ready} asking={questions.length > 0} blocked={notes.some((n) => ["captcha", "mfa", "account"].includes(n.category))} duplicate={notes.some((n) => n.category === "duplicate")} /></div>
     </div>
   );
 }

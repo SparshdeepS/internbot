@@ -1,8 +1,10 @@
 import { Image } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api, type EventRow } from "../api";
 import { clock, when } from "../format";
 import { Empty, Loading, Problem } from "../ui";
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" });
 
 export function LogPage() {
   const [rows, setRows] = useState<EventRow[] | null>(null);
@@ -44,10 +46,11 @@ export function LogPage() {
       {error && <Problem text={error} retry={() => setAttempt(attempt + 1)} />}
       <div className="panel flush">
         {!rows ? <Loading /> : rows.length === 0 ? <Empty title={q || level ? "No events match" : "Nothing logged yet"}><p>Events appear here as soon as the agent runs.</p></Empty> : (
-          <ul className="log" style={{ padding: "8px 0" }}>{rows.map((e) => (
-            <li key={e.id}><span className="dim" title={when(e.ts)}>{clock(e.ts)}</span><span className={e.level}>{e.level}</span>
-              <span className="msg">{e.internship_id ? <a style={{ color: "inherit" }} href={`#/internships/${e.internship_id}`}>{e.message}</a> : e.message}</span>
-              {e.screenshot_id ? <a aria-label="Open screenshot" href={`/api/screenshots/${e.screenshot_id}`} target="_blank" rel="noreferrer"><Image size={14} /></a> : <span />}</li>
+          <ul className="log" style={{ padding: "8px 0" }}>{rows.map((e, i) => (
+            <Fragment key={e.id}>{(i === 0 || day(e.ts) !== day(rows[i - 1].ts)) && <li className="day">{day(e.ts)}</li>}
+            <li><span className="dim" title={when(e.ts)}>{clock(e.ts)}</span><span className={e.level === "info" ? "dim" : e.level}>{e.level}</span>
+              <span className="msg">{e.internship_id ? <a href={`#/internships/${e.internship_id}`}>{e.message}</a> : e.message}</span>
+              {e.screenshot_id ? <a aria-label="Open screenshot" href={`/api/screenshots/${e.screenshot_id}`} target="_blank" rel="noreferrer"><Image size={14} /></a> : <span />}</li></Fragment>
           ))}</ul>
         )}
       </div>

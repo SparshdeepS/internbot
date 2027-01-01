@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, HelpCircle, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, HelpCircle, XCircle } from "lucide-react";
 import { useState } from "react";
 import { useApi, type Detail } from "../api";
 import { ago, PLATFORMS, sentence, show, when } from "../format";
@@ -23,7 +23,7 @@ export function InternshipPage({ id }: { id: number }) {
   return (
     <div className="stack">
       <div>
-        <a href="#/internships">All internships</a>
+        <a className="back" href={sessionStorage.getItem("internships") ?? "#/internships"}><ArrowLeft size={15} aria-hidden />All internships</a>
         <div className="head" style={{ margin: "8px 0 12px" }}>
           <div><h1>{j.title}</h1><p>{j.company}{j.locations.length > 0 && `, ${j.locations.join("; ")}`}</p></div>
           <a className="btn" href={safe(j.url)} target="_blank" rel="noreferrer noopener"><ExternalLink size={15} aria-hidden />Open posting</a>
@@ -67,7 +67,7 @@ export function InternshipPage({ id }: { id: number }) {
             {!!app.confirmation?.text && <div><dt>Confirmation</dt><dd>{String(app.confirmation.text)}</dd></div>}
             <div><dt>Attempts</dt><dd>{app.attempts}</dd></div>
             {app.resume && <div><dt>Résumé version</dt><dd>{app.resume}</dd></div>}
-            {app.documents.map((d) => <div key={d.id}><dt>{sentence(d.kind)}</dt><dd><a href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">{d.filename}</a></dd></div>)}
+            {app.documents.map((d) => <div key={d.id}><dt>{d.kind === "resume" ? "Résumé file" : sentence(d.kind)}</dt><dd><a href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">{d.filename}</a></dd></div>)}
             {app.last_error && <div><dt>Last error</dt><dd>{app.last_error}</dd></div>}
           </dl></section>}
           {j.emails.length > 0 && <section className="panel"><div className="top"><h2>Email</h2></div><ul className="list">{j.emails.map((m, i) => <li key={i}><div><b>{sentence(m.category)}</b><p className="soft">{m.subject}</p></div><span className="dim">{ago(m.received_at)}</span></li>)}</ul></section>}

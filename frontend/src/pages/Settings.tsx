@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api, refreshAll, useApi } from "../api";
 import { PLATFORMS } from "../format";
-import { Button, List, Loading, Notice, Num, Problem, SaveBar, Select, Text, Toggle } from "../ui";
+import { Button, List, Loading, Notice, Num, Problem, SaveBar, Section, Select, Tabs, Text, Toggle } from "../ui";
 
 interface Provider { kind: string; model: string; base_url: string | null; input_cost_per_mtok: number; output_cost_per_mtok: number; context_tokens: number; timeout_seconds: number }
 interface Config {
@@ -18,9 +18,9 @@ type Data = { config: Config; secrets: Record<string, boolean>; accounts: { host
 const KINDS: [string, string][] = [["ollama", "Ollama (local or remote)"], ["openai_compatible", "OpenAI-compatible server"], ["anthropic", "Claude API"]];
 const CLAUDE: Provider = { kind: "anthropic", model: "claude-opus-5-6", base_url: null, input_cost_per_mtok: 4, output_cost_per_mtok: 20, context_tokens: 200000, timeout_seconds: 180 };
 const SITES = ["greenhouse", "lever", "ashby", "smartrecruiters", "workday", "generic"];
+const TABS: [string, string][] = [["agent", "Applying"], ["match", "Finding and matching"], ["ai", "AI models"], ["mail", "Email"], ["data", "Stored data"]];
 const MAIL: Record<string, string> = { connected: "Mailbox connected.", failed: "The mailbox could not be connected. Start again.", declined: "Access was declined, so nothing was connected." };
 
-const Section = ({ title, text, children }: { title: string; text?: ReactNode; children: ReactNode }) => <section className="section"><header><h2>{title}</h2>{text && <p>{text}</p>}</header><div>{children}</div></section>;
 
 function Secret({ name, label, present }: { name: string; label: string; present: boolean }) {
   const [v, set] = useState("");
@@ -52,6 +52,7 @@ export function SettingsPage({ query, real }: { query: URLSearchParams; real: bo
   const { data, error, reload } = useApi<Data>("/config");
   const [c, set] = useState<Config | null>(null);
   const [saved, setSaved] = useState("");
+  const [tab, setTab] = useState(query.has("mail") ? "mail" : "agent");
   const dirty = c !== null && JSON.stringify(c) !== saved;
   useEffect(() => { if (data && !dirty) { set(data.config); setSaved(JSON.stringify(data.config)); } }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!c || !data) return error ? <Problem text={error} retry={reload} /> : <Loading rows={9} />;
@@ -61,9 +62,13 @@ export function SettingsPage({ query, real }: { query: URLSearchParams; real: bo
   const note = query.get("mail");
   return (
     <div className="stack">
-      <div className="head" style={{ marginBottom: 0 }}><div><h1>Settings</h1><p>Starts careful: discovery only, nothing submitted, every platform set to ask first.</p></div></div>
+      <div className="head" style={{ marginBottom: 0 }}><div><h1>Settings</h1><p>It starts careful: discovery only, and every platform set to ask you first.</p></div></div>
       {note && MAIL[note] && <Notice tone={note === "connected" ? "calm" : "bad"}>{MAIL[note]}</Notice>}
-      {!real && <Notice>Fill only: the agent fills in forms and you press submit yourself with “Finish it with me”. To let it submit as well, set <code>INTERNAGENT_ALLOW_REAL_SUBMISSIONS=true</code> in <code>.env</code> and restart. This cannot be changed from the browser.</Notice>}
+      <div>
+      <Tabs value={tab} set={setTab} items={TABS} />
+      <div className="stack">
+      {tab === "agent" && <>
+      {!real && <Notice tone="calm">Fill only: the agent fills in forms and you press submit yourself with “Finish it with me”. To let it submit as well, set <code>INTERNAGENT_ALLOW_REAL_SUBMISSIONS=true</code> in <code>.env</code> and restart. This cannot be changed from the browser.</Notice>}
       <Section title="What the agent may do">
         <div className="choices">{[["discovery", "Discovery only", "Finds and scores internships. Never opens an application."], ["prepare", "Prepare, then ask", "Opens the employer's form, enters your details, uploads your résumé, and waits for your approval before submitting. Some sites save what is entered before it is submitted."], ["autonomous", "Autonomous", "Submits by itself on platforms you allow below, within your limits."]].map(([v, l, t]) => (
           <label key={v}><input type="radio" name="mode" checked={c.mode === v} onChange={() => set({ ...c, mode: v })} /><span><b style={{ fontWeight: 560 }}>{l}</b><br /><span className="dim">{t}</span></span></label>))}</div>
@@ -80,6 +85,8 @@ export function SettingsPage({ query, real }: { query: URLSearchParams; real: bo
       <Section title="Platforms" text="Allow automatic submission only where you have checked that the platform's terms permit it. Most real forms also use CAPTCHAs, which always come to you.">
         {SITES.map((k) => <div key={k} className="row between"><b style={{ fontWeight: 540, minWidth: 130 }}>{PLATFORMS[k]}</b><span className="row"><select aria-label={`Submission on ${PLATFORMS[k]}`} style={{ width: 210 }} value={site(k).submit} onChange={(e) => set({ ...c, platforms: { ...c.platforms, [k]: { ...site(k), submit: e.target.value } } })}><option value="review">Ask me first</option><option value="auto">Submit automatically</option></select><input aria-label={`Requests per minute to ${PLATFORMS[k]}`} type="number" min={1} max={120} style={{ width: 76 }} value={site(k).requests_per_minute} onChange={(e) => set({ ...c, platforms: { ...c.platforms, [k]: { ...site(k), requests_per_minute: Number(e.target.value) } } })} /><span className="dim">requests a minute</span></span></div>)}
       </Section>
+      </>}
+      {tab === "match" && <>
       <Section title="Matching" text="Scores run from 0 to 100."><div className="grid">
         <Num label="Apply at or above" value={c.matching.auto_apply_threshold} min={0} max={100} set={(v) => match({ auto_apply_threshold: v ?? 80 })} /><Num label="Ask me at or above" value={c.matching.review_threshold} min={0} max={100} set={(v) => match({ review_threshold: v ?? 55 })} hint="Lower scores are skipped" />
         <Num label="Ignore listings older than (days)" value={c.matching.max_age_days} min={1} set={(v) => match({ max_age_days: v ?? 60 })} /><Num label="Lowest AI confidence" value={c.matching.min_ai_confidence} min={0} max={1} set={(v) => match({ min_ai_confidence: v ?? 0.6 })} hint="From 0 to 1. Below this, you decide." />
@@ -89,23 +96,28 @@ export function SettingsPage({ query, real }: { query: URLSearchParams; real: bo
         <List label="Words that mark an internship" value={c.discovery.title_keywords} set={(v) => disc({ title_keywords: v })} /></div>
         <Toggle label="Obey robots.txt on career pages" value={c.discovery.respect_robots} set={(v) => disc({ respect_robots: v })} />
       </Section>
+      </>}
+      {tab === "ai" && <>
       <Section title="Main AI model" text="Does nearly all the work. A local model costs nothing and keeps your data on your computer."><Model which="primary" p={c.ai.primary} set={(primary) => ai({ primary })} present={data.secrets.ai_primary_key} dirty={dirty} /></Section>
       <Section title="Fallback AI model" text="Used only when the main model fails or is unsure. Your facts are sent to that provider, without contact details.">
         <Toggle label="Use a fallback model" value={!!c.ai.fallback} set={(on) => ai({ fallback: on ? CLAUDE : null })} />
         {c.ai.fallback && <Model which="fallback" p={c.ai.fallback} set={(fallback) => ai({ fallback })} present={data.secrets.ai_fallback_key} dirty={dirty} />}
         <div className="grid"><Num label="Monthly AI budget (USD)" value={c.ai.monthly_budget_usd} min={0} set={(v) => ai({ monthly_budget_usd: v ?? 0 })} hint="Paid models stop at this amount" /><Num label="Retries after an invalid answer" value={c.ai.max_retries} min={0} max={5} set={(v) => ai({ max_retries: v ?? 2 })} /></div>
       </Section>
-      <Section title="Email tracking" text="Optional. Reads recruiting emails to spot confirmations, tests, interviews and decisions. Read-only, and message bodies are not stored.">
+      </>}
+      {tab === "mail" && <Section title="Email tracking" text="Optional. Reads recruiting emails to spot confirmations, tests, interviews and decisions. Read-only, and message bodies are not stored.">
         <div className="grid"><Select label="Mailbox" value={c.mail.provider} set={(v) => mail({ provider: v })} options={[["none", "Off"], ["gmail", "Gmail"], ["outlook", "Outlook"]]} />
           {c.mail.provider !== "none" && <><Text label="OAuth client ID" value={c.mail.client_id} set={(v) => mail({ client_id: v })} hint="From your own Google Cloud or Azure app. The README has the steps." /><Num label="Check every (minutes)" value={c.mail.sync_minutes} min={5} set={(v) => mail({ sync_minutes: v ?? 30 })} /></>}</div>
         {c.mail.provider !== "none" && <><Secret name="mail_client_secret" label="OAuth client secret" present={data.secrets.mail_client_secret} />
           <div className="row">{data.secrets.mail_tokens ? <><span>Connected.</span><Button run={() => api("POST", "/mail/sync")} done="Checking mail">Check now</Button><Button look="quiet" run={() => api("POST", "/mail/disconnect")} done="Disconnected">Disconnect</Button></> : <Button disabled={dirty || !c.mail.client_id} title={dirty ? "Save first" : undefined} run={async () => { location.href = (await api<{ url: string }>("POST", "/mail/connect")).url; }}>Connect mailbox</Button>}</div></>}
-      </Section>
-      <Section title="Stored data"><div className="grid">
+      </Section>}
+      {tab === "data" && <Section title="Stored data"><div className="grid">
         <Num label="Keep the log (days)" value={c.retention.events_days} min={1} set={(v) => keep({ events_days: v ?? 90 })} /><Num label="Keep screenshots (days)" value={c.retention.screenshots_days} min={1} set={(v) => keep({ screenshots_days: v ?? 30 })} />
         <Num label="Keep details of skipped listings (days)" value={c.retention.rejected_days} min={7} set={(v) => keep({ rejected_days: v ?? 120 })} /><Num label="Back up every (hours)" value={c.retention.backup_hours} min={1} set={(v) => keep({ backup_hours: v ?? 24 })} /><Num label="Backups to keep" value={c.retention.backup_keep} min={1} set={(v) => keep({ backup_keep: v ?? 7 })} /></div>
         {data.accounts.length > 0 && <div><h3>Portal accounts</h3><ul className="list">{data.accounts.map((a) => <li key={a.host}><div>{a.host}<p className="dim">{a.username}</p></div><Button look="quiet" run={async () => { if (confirm(`Forget the saved login for ${a.host}? The account itself stays.`)) await api("DELETE", `/accounts/${a.host}`); }}>Forget</Button></li>)}</ul></div>}
-      </Section>
+      </Section>}
+      </div>
+      </div>
       <SaveBar dirty={dirty} reset={() => set(JSON.parse(saved))} save={async () => { await api("PUT", "/config", c); setSaved(JSON.stringify(c)); refreshAll(); }} />
     </div>
   );
