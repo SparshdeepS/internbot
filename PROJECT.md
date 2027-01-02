@@ -17,7 +17,7 @@ Updated 2027-01-01. Version 0.1.0.
 
 ## Tested
 
-- **Automated: 296 tests, all passing** on macOS with Python 3.13. They cover discovery, duplicates, rules, AI output checks, question mapping, form filling in real Chromium, résumé choice, confirmation, email, API and security.
+- **Automated: 315 tests, all passing** on macOS with Python 3.13. They cover discovery, duplicates, rules, AI output checks, question mapping, form filling in real Chromium, résumé choice, confirmation, email, API and security.
 - **Crash recovery:** the worker process is killed before, during and after submit. Each case ends with at most one submission.
 - **Whole workflow on mock portals** through the dashboard, from an empty install: résumé import, source, discovery, scoring by Qwen, questions, approval, confirmation.
 - **Fill only:** the full path through *Finish it with me* on the mock Greenhouse form, in a visible window and in automated tests: everything filled in, nothing submitted until a person clicks.
@@ -27,10 +27,13 @@ Updated 2027-01-01. Version 0.1.0.
 - **Live, read-only:** job listings from Greenhouse, Lever, Ashby, SmartRecruiters, Workday and a GitHub list. Three real application forms were read, with nothing entered.
 - **Live Qwen (`qwen3:4b`, Apple M5):** about 6 s to score a posting, 1 to 4 s for an answer or cover letter.
 
+- **Real forms, filled in with a fictional applicant and nothing sent (2027-01-02):** every write request was blocked and submit was never pressed. Greenhouse, Lever, Ashby, ClearCompany, Cornerstone, Paycor, BambooHR, MITRE and Brooks Running forms were filled in. Oracle, Eightfold, SuccessFactors, UKG, Brassring, Avature and Workday were followed to their first step or sign-in page. Dayforce was not reached.
+
 ## Not tested
 
-- **Any real submission**, and filling in any real form. This needs the applicant's authorization.
-- **Workday and SmartRecruiters forms** beyond the mock versions. Real Workday sites differ a lot between employers, so expect more "Needs you" cases there.
+- **Any real submission.** This needs the applicant's authorization.
+- **Workday forms behind the sign-in**, because no account was created. The way to the sign-in page was checked on two employers; most Workday sites were down for maintenance that day.
+- **SmartRecruiters forms.** Its robot check appears before the form, so a person has to open them with *Finish it with me*.
 - **Docker and Compose files.** Docker was not available. The package contents they rely on were checked.
 - **PostgreSQL at runtime.** The migration was generated for it and looks right, but never run.
 - **Windows and Linux.** The CI workflow covers both, and PostgreSQL and the Docker build, but has not run yet.

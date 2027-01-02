@@ -23,7 +23,7 @@ from internagent.answers.classify import classify
 from internagent.answers.fields import Answer, FormField, Unresolved
 from internagent.answers.resolver import Resolver
 from internagent.automation.forms import FillError, FormDriver, PageState, Upload, page_state
-from internagent.automation.platforms import Platform, platform_for
+from internagent.automation.platforms import Platform, locate, platform_for, says
 from internagent.profile.schema import ProfileData
 from internagent.security.urls import UnsafeURL, assert_safe_url
 
@@ -34,6 +34,9 @@ _NOT_SUBMISSIONS = re.compile(
     r"captcha|google-analytics|googletagmanager|doubleclick|segment\.|sentry|datadog|hotjar|cookielaw|onetrust|facebook|linkedin|bugsnag|amplitude|mixpanel|newrelic|nr-data",
     re.I,
 )
+
+_SENDS = re.compile(r"\b(?:submit|send|apply|finish)\b", re.I)
+_REGISTER = says(r".*(?:create (?:an )?account|sign up|register).*", "button, a")
 
 
 class Stopped(Exception):
@@ -176,11 +179,10 @@ class Runner:
             raise PlaywrightError(f"the site returned {response.status}")
         if response and response.status in (401, 403, 429):
             return self._review(f"the site refused automated access ({response.status})", "access")
-        await self.platform.open_form(page)
-        page = context.pages[-1]  # "Apply" may open a new tab
+        page = await self.platform.open_form(page)
         driver = FormDriver(page)
         state = await page_state(page)
-        if state.captcha == "challenge" and plan.mode != "assist":
+        if state.captcha == "challenge" and plan.mode != "assist" and not await self.platform.has_form(page):
             return self._review("the site shows a CAPTCHA", "captcha")
         if self.platform.is_closed(state.body) and not await driver.extract():
             return Outcome("closed", "the posting says it is closed")
@@ -192,7 +194,9 @@ class Runner:
         for number in range(1, MAX_PAGES + 1):
             self.hooks.check_alive()
             state = await page_state(page)
-            if state.captcha == "challenge":
+            # A robot check next to the form does not stop the filling. It is left alone, and so is the submit button.
+            robot_check = state.captcha == "challenge"
+            if robot_check and not await self.platform.has_form(page):
                 return self._review("the site shows a CAPTCHA", "captcha")
             if state.otp:
                 return self._review("the site asks for a one-time code", "mfa")
@@ -200,6 +204,8 @@ class Runner:
                 if blocked := await self._authenticate(page, driver):
                     return blocked
                 continue
+            if number == 1 and not await self._is_form(page, driver):
+                return self._review("no application form was found on this page", "form")
             fields = await self._complete(page, driver)
             self.hooks.checkpoint({"page": number, "url": page.url.split("?")[0], "answered": len(self.answers)})
             blocking = [i for i in self.items if i["required"]]
@@ -212,6 +218,8 @@ class Runner:
                 )
             if not fields and not submit and not forward:
                 return self._review("no application form was found on this page", "form")
+            if robot_check:
+                return self._review("filled in, but the site has a CAPTCHA that only you can do", "captcha")
             if submit is None and forward is not None:
                 if problem := await self._advance(page, driver, forward, fields):
                     return self._review(problem, "form")
@@ -222,6 +230,13 @@ class Runner:
                 return Outcome("ready", "filled and ready to submit", screenshot=await self._shot(page))
             return await self._submit(page, submit)
         return self._review(f"the form has more than {MAX_PAGES} pages", "form")
+
+    async def _is_form(self, page: Page, driver: FormDriver) -> bool:
+        """Typing into a job search box would look like progress, so there must be a way forward as well."""
+        if await self.platform.has_form(page):
+            return True
+        ahead = await self.platform.find_submit(page) or await self.platform.find_next(page)
+        return ahead is not None and bool(await driver.extract())
 
     def _review(self, reason: str, category: str) -> Outcome:
         return Outcome("review", reason, items=[*self.items, review_item(reason, category)])
@@ -239,7 +254,7 @@ class Runner:
             self.expanded.add(name)
             present = {f.section_index for f in await driver.extract() if name in f.section.lower()}
             for _ in range(min(wanted[name], 4) - len(present)):
-                button = box.locator(add).last
+                button = locate(box, add).last
                 if not await button.count():
                     break
                 await button.click()
@@ -349,6 +364,9 @@ class Runner:
         )
 
     async def _advance(self, page: Page, driver: FormDriver, button: Any, fields: list[FormField]) -> str | None:
+        label = " ".join((await button.inner_text()).split())
+        if _SENDS.search(label):  # only `_submit` may send a form, after it was authorized
+            return f"the button “{label[:60]}” could send the form"
         before = (page.url, [(f.key, f.question) for f in fields])
         await button.click()
         for _ in range(40):
@@ -380,10 +398,7 @@ class Runner:
             if not self.plan.allow_account_creation:
                 return self._review("the site needs an account, and account creation is off", "account")
             if await passwords.count() < 2:
-                link = page.locator(
-                    "[data-automation-id=createAccountLink], button:text-matches('create (an )?account|sign up|register', 'i'), "
-                    "a:text-matches('create (an )?account|sign up|register', 'i')"
-                ).first
+                link = page.locator("[data-automation-id=createAccountLink]").or_(locate(page, _REGISTER)).first
                 if not await link.count():
                     return self._review("could not find how to create an account", "account")
                 await link.click()
@@ -476,6 +491,7 @@ class Runner:
         self.hooks.event("Waiting for you to check the form and submit it in the browser window")
         deadline = time.monotonic() + self.plan.assist_minutes * 60
         items: list[dict[str, Any]] = []
+        seen_form = False
         self._writes.clear()
         while time.monotonic() < deadline:
             self.hooks.check_alive()
@@ -490,7 +506,16 @@ class Runner:
                         screenshot=await self._shot(page),
                         evidence={"text": evidence[:400], "url": page.url.split("?")[0], "method": "assisted"},
                     )
-                if not state.password and state.captcha != "challenge":
+                ready = await self.platform.has_form(page)
+                if not ready and not seen_form and not state.password and state.captcha != "challenge":
+                    # The applicant got past a sign-in or a robot check: carry on towards the form.
+                    page = await self.platform.open_form(page, wait=1)
+                    driver = FormDriver(page)
+                    ready = await self.platform.has_form(page)
+                elif (newest := page.context.pages[-1]) is not page and await self.platform.has_form(newest):
+                    page, driver, ready = newest, FormDriver(newest), True
+                seen_form |= ready
+                if not state.password and (ready or seen_form):
                     await self._complete(page, driver)
                     items = self.items or items
                     before_body = before_body if page.url == before_url else ""

@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from internagent.ai.providers import ProviderError
 from internagent.ai.service import AIService
 from internagent.automation.runner import Stopped, SubmitBlocked
-from internagent.config import AgentState, Mode
+from internagent.config import AgentState, Mode, load_config
 from internagent.db.models import (
     Application,
     ApprovedAnswer,
@@ -170,22 +170,22 @@ def test_marker_is_committed_and_only_granted_once(ready):
         control.authorize_submit(app_id, MOCK)
 
 
-def test_real_sites_are_refused_until_enabled(ready, monkeypatch):
-    from internagent.settings import get_settings
-
+def test_real_sites_are_refused_until_enabled(ready):
     _, app_id = applying()
     with pytest.raises(SubmitBlocked, match="switched off"):
         control.authorize_submit(app_id, "https://boards.greenhouse.io/acme/jobs/1")
     assert count(SubmitSlot) == 0
-    monkeypatch.setenv("INTERNAGENT_ALLOW_REAL_SUBMISSIONS", "true")
-    get_settings.cache_clear()
+    with session_scope() as s:
+        control.set_automation(s, fill=True, submit=True)
     control.authorize_submit(app_id, "https://boards.greenhouse.io/acme/jobs/1")
 
 
 def test_the_switch_limits_the_agent_not_the_applicant(ready):
     """Fill only: a person may finish a real form in the visible window. Every other guard still applies."""
     real = "https://boards.greenhouse.io/acme/jobs/1"
-    assert not control.may_submit(real) and control.may_submit(MOCK)
+    with session_scope() as s:
+        config = load_config(s)
+    assert not control.may_submit(real, config) and control.may_submit(MOCK, config)
     _, app_id = applying()
     set_config(lambda c: setattr(c, "agent_state", AgentState.STOPPED))
     with pytest.raises(Stopped):

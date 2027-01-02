@@ -8,7 +8,7 @@ interface Config {
   mode: string; agent_state: string;
   matching: { auto_apply_threshold: number; review_threshold: number; max_age_days: number; min_ai_confidence: number };
   discovery: { interval_minutes: number; respect_robots: boolean; title_keywords: string[]; max_new_per_run: number };
-  submission: { daily_limit: number; concurrency: number; min_seconds_between: number; allow_account_creation: boolean; tailor_resume: boolean; review_generated_text: boolean; cover_letter: string; headless: boolean; assist_timeout_minutes: number };
+  submission: { auto_submit: boolean; daily_limit: number; concurrency: number; min_seconds_between: number; allow_account_creation: boolean; tailor_resume: boolean; review_generated_text: boolean; cover_letter: string; headless: boolean; assist_timeout_minutes: number };
   platforms: Record<string, { submit: string; requests_per_minute: number }>;
   ai: { primary: Provider; fallback: Provider | null; monthly_budget_usd: number; max_retries: number };
   mail: { provider: string; client_id: string; sync_minutes: number };
@@ -40,7 +40,7 @@ function Model({ p, set, which, present, dirty }: { p: Provider; set: (v: Provid
       <Select label="Type" value={p.kind} options={KINDS} set={(k) => set(k === "anthropic" ? CLAUDE : { ...p, kind: k, base_url: p.base_url ?? "http://localhost:11434", input_cost_per_mtok: 0, output_cost_per_mtok: 0 })} />
       <Text label="Model" value={p.model} set={(v) => ch({ model: v })} />
       {p.kind !== "anthropic" && <Text label="Server address" value={p.base_url ?? ""} set={(v) => ch({ base_url: v || null })} hint={p.kind === "openai_compatible" ? "Including /v1" : undefined} />}
-      <Num label="Context size (tokens)" value={p.context_tokens} set={(v) => ch({ context_tokens: v ?? 8192 })} /><Num label="Timeout (seconds)" value={p.timeout_seconds} set={(v) => ch({ timeout_seconds: v ?? 180 })} />
+      <Num label="Context size (tokens)" value={p.context_tokens} set={(v) => ch({ context_tokens: v ?? 8192 })} /><Num label="Timeout (seconds)" value={p.timeout_seconds} set={(v) => ch({ timeout_seconds: v ?? 600 })} />
       {p.kind !== "ollama" && <><Num label="USD per million tokens in" value={p.input_cost_per_mtok} set={(v) => ch({ input_cost_per_mtok: v ?? 0 })} /><Num label="USD per million tokens out" value={p.output_cost_per_mtok} set={(v) => ch({ output_cost_per_mtok: v ?? 0 })} /></>}
     </div>
     {p.kind !== "ollama" && <Secret name={`ai_${which}_key`} label="API key" present={present} />}
@@ -48,7 +48,7 @@ function Model({ p, set, which, present, dirty }: { p: Provider; set: (v: Provid
   </>;
 }
 
-export function SettingsPage({ query, real }: { query: URLSearchParams; real: boolean }) {
+export function SettingsPage({ query }: { query: URLSearchParams }) {
   const { data, error, reload } = useApi<Data>("/config");
   const [c, set] = useState<Config | null>(null);
   const [saved, setSaved] = useState("");
@@ -62,27 +62,23 @@ export function SettingsPage({ query, real }: { query: URLSearchParams; real: bo
   const note = query.get("mail");
   return (
     <div className="stack">
-      <div className="head" style={{ marginBottom: 0 }}><div><h1>Settings</h1><p>It starts careful: discovery only, and every platform set to ask you first.</p></div></div>
+      <div className="head" style={{ marginBottom: 0 }}><div><h1>Settings</h1><p>Limits, matching, AI models and email.</p></div></div>
       {note && MAIL[note] && <Notice tone={note === "connected" ? "calm" : "bad"}>{MAIL[note]}</Notice>}
       <div>
       <Tabs value={tab} set={setTab} items={TABS} />
       <div className="stack">
       {tab === "agent" && <>
-      {!real && <Notice tone="calm">Fill only: the agent fills in forms and you press submit yourself with “Finish it with me”. To let it submit as well, set <code>INTERNAGENT_ALLOW_REAL_SUBMISSIONS=true</code> in <code>.env</code> and restart. This cannot be changed from the browser.</Notice>}
-      <Section title="What the agent may do">
-        <div className="choices">{[["discovery", "Discovery only", "Finds and scores internships. Never opens an application."], ["prepare", "Prepare, then ask", "Opens the employer's form, enters your details, uploads your résumé, and waits for your approval before submitting. Some sites save what is entered before it is submitted."], ["autonomous", "Autonomous", "Submits by itself on platforms you allow below, within your limits."]].map(([v, l, t]) => (
-          <label key={v}><input type="radio" name="mode" checked={c.mode === v} onChange={() => set({ ...c, mode: v })} /><span><b style={{ fontWeight: 560 }}>{l}</b><br /><span className="dim">{t}</span></span></label>))}</div>
-      </Section>
+      <Notice tone="calm">What the agent may do is set with the two switches at the top of the page: <b>Fill in applications</b> and <b>Submit automatically</b>.</Notice>
       <Section title="Submitting" text="Limits apply to everything the agent sends by itself."><div className="grid">
         <Num label="Most applications per day" value={c.submission.daily_limit} min={0} set={(v) => subm({ daily_limit: v ?? 0 })} /><Num label="Seconds between submissions" value={c.submission.min_seconds_between} min={0} set={(v) => subm({ min_seconds_between: v ?? 0 })} />
         <Num label="Applications at the same time" value={c.submission.concurrency} min={1} max={5} set={(v) => subm({ concurrency: v ?? 1 })} /><Num label="Minutes to finish it with me" value={c.submission.assist_timeout_minutes} min={1} set={(v) => subm({ assist_timeout_minutes: v ?? 20 })} />
         <Select label="Cover letters" value={c.submission.cover_letter} set={(v) => subm({ cover_letter: v })} options={[["required", "Only when required"], ["always", "Whenever possible"], ["never", "Never"]]} /></div>
         <Toggle label="Let me check every AI answer before it is sent" value={c.submission.review_generated_text} set={(v) => subm({ review_generated_text: v })} hint="Recommended. Automatic checks catch invented facts, but not every awkward or overstated sentence." />
         <Toggle label="Reorder my résumé for each role" value={c.submission.tailor_resume} set={(v) => subm({ tailor_resume: v })} hint="Builds a PDF from your profile with the most relevant lines first. Never rewrites them." />
-        <Toggle label="Create accounts on portals that require one" value={c.submission.allow_account_creation} set={(v) => subm({ allow_account_creation: v })} hint="Uses your email and a random password, stored encrypted." />
+        <Toggle label="Create accounts on sites that require one" value={c.submission.allow_account_creation} set={(v) => subm({ allow_account_creation: v })} hint="Workday and most company sites need one. Uses your email and a random password, stored encrypted. Without this, you sign in yourself and the agent fills in the rest." />
         <Toggle label="Hide the browser while the agent works" value={c.submission.headless} set={(v) => subm({ headless: v })} />
       </Section>
-      <Section title="Platforms" text="Allow automatic submission only where you have checked that the platform's terms permit it. Most real forms also use CAPTCHAs, which always come to you.">
+      <Section title="Platforms" text="Used when “Submit automatically” is on. Set a site to “Ask me first” if its terms do not allow automatic applications. Robot checks always come to you.">
         {SITES.map((k) => <div key={k} className="row between"><b style={{ fontWeight: 540, minWidth: 130 }}>{PLATFORMS[k]}</b><span className="row"><select aria-label={`Submission on ${PLATFORMS[k]}`} style={{ width: 210 }} value={site(k).submit} onChange={(e) => set({ ...c, platforms: { ...c.platforms, [k]: { ...site(k), submit: e.target.value } } })}><option value="review">Ask me first</option><option value="auto">Submit automatically</option></select><input aria-label={`Requests per minute to ${PLATFORMS[k]}`} type="number" min={1} max={120} style={{ width: 76 }} value={site(k).requests_per_minute} onChange={(e) => set({ ...c, platforms: { ...c.platforms, [k]: { ...site(k), requests_per_minute: Number(e.target.value) } } })} /><span className="dim">requests a minute</span></span></div>)}
       </Section>
       </>}

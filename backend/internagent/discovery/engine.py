@@ -12,7 +12,7 @@ from internagent.config import AppConfig, load_config
 from internagent.db.models import Internship, Sighting, Source, Status, utcnow
 from internagent.db.session import session_scope
 from internagent.discovery.adapters import ADAPTERS, CareerPage, FetchResult, Listing
-from internagent.discovery.http import NotFound, PoliteClient, RobotsDisallowed
+from internagent.discovery.http import FetchError, NotFound, PoliteClient, RobotsDisallowed
 from internagent.discovery.normalize import (
     canonical_key,
     company_key,
@@ -187,7 +187,9 @@ async def run_source(source_id: int, client: PoliteClient) -> MergeStats:
     except Exception as exc:
         with session_scope() as s:
             if source := s.get(Source, source_id):
-                source.failures += 1
+                # A site that is down for a while must not be dropped like one that is gone.
+                down = isinstance(exc, FetchError) and exc.retryable
+                source.failures = min(source.failures + 1, 2) if down and source.found else source.failures + 1
                 source.last_error = f"{type(exc).__name__}: {exc}"[:500]
                 if source.found and not source.watchlisted:
                     # Old links often lead to boards that no longer exist. Drop those without bothering the applicant.

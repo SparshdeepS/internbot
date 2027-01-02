@@ -2,7 +2,7 @@
 
 A personal system that finds internships, checks whether you qualify, prepares applications from your verified profile, fills in the forms, and submits only what your rules allow. It runs on your own computer with a local Qwen model, so the usual running cost is zero.
 
-It finds employers by itself: public internship lists name thousands of them, and the agent then reads each employer's own job board every day. It starts in the most careful state: discovery only, paused, every platform set to "ask me first", and **fill only**: the agent fills in forms, and you press submit.
+It finds employers by itself: public internship lists name thousands of them, and the agent then reads each employer's own job board every day. It starts paused and **fill only**: the agent fills in forms, and you press submit. A switch at the top of the dashboard lets it submit by itself.
 
 ## What to expect on real sites
 
@@ -59,7 +59,7 @@ internagent token
 1. **Profile.** Fill from a résumé PDF, then check every tab. The page lists what is still empty. Under *Legal and personal questions*, answer work authorization, sponsorship, citizenship, clearance, criminal history, legal declarations and demographics once, then press *Use my answers for every employer*. Until you do, the agent stops and asks.
 2. **Documents.** Upload one or more résumés. Keywords decide which one is used for which role.
 3. **Sources.** *Find employers for me* is on, so you can leave this page alone. To add companies yourself, paste job board addresses (Greenhouse, Lever, Ashby, SmartRecruiters, Workday), company career pages, or a GitHub list such as `owner/repository`.
-4. **Settings.** Keep *Discovery only* until the matches look right, then switch to *Prepare, then ask*.
+4. **Switches at the top.** *Fill in applications* is on. Turn it off to only find and score internships. Leave *Submit automatically* off until you have checked a few filled-in forms.
 5. Press **Start**.
 
 Under *Profile, What you want*, describe the internships you want in your own words, including what you do not want. The agent compares every listing with it. *Suggest title words* turns the description into words to look for in job titles; add other names for the same work if some are missing. After a change, listings without an application are judged again. Roles whose title matches none of them are never prepared by themselves. They appear under *Needs you, Possible matches*, like roles that fit only partly or could not be read.
@@ -86,7 +86,7 @@ Add the source `http://127.0.0.1:8765/careers?platforms=greenhouse,lever,ashby&j
 
 ## Fill only (the default)
 
-1. Set the mode to *Prepare, then ask* and press **Start**. The agent prepares each match and stops with everything filled in.
+1. Leave *Fill in applications* on and press **Start**. The agent prepares each match and stops with everything filled in.
 2. Open it under *Needs you*, answer anything still open, and choose **Finish it with me**.
 3. A browser window opens with the form filled in. Check it, change what you like, solve any CAPTCHA, and press submit. The agent records the result.
 
@@ -94,13 +94,13 @@ The window closes after 20 minutes (see Settings). If you close it before sendin
 
 ## Let the agent submit too
 
-Do this only after a practice run you are happy with. Three separate things must all be true:
+Turn on **Submit automatically** at the top of the dashboard. It asks once, then sends finished applications without asking. Turning it off takes effect at once. The daily limit, the pause between submissions and the emergency stop always apply.
 
-1. `INTERNAGENT_ALLOW_REAL_SUBMISSIONS=true` in `.env`, then restart. The dashboard cannot change this.
-2. You approve an application, **or** the mode is *Autonomous* and that platform is set to *Submit automatically*.
-3. The daily limit, pause between submissions and emergency stop allow it.
+It still comes to you when an answer is missing, when the AI wrote an answer (see *Let me check every AI answer* in Settings), and when a site has a robot check. Some sites do not allow automatic applications: set those to *Ask me first* under Settings.
 
-*Prepare, then ask* always opens real forms, enters your details and uploads your résumé. Nothing is submitted, but some sites save what is entered or uploaded straight away. *Discovery only* never opens a form.
+Workday and most company sites need an account. Either turn on *Create accounts on sites that require one* in Settings, or choose *Finish it with me*, sign in yourself, and the agent fills in the rest.
+
+While *Fill in applications* is on, real forms are opened, your details entered and your résumé uploaded. Some sites save that straight away, even if nothing is submitted.
 
 ## AI models
 

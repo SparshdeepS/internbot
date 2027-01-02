@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Reques
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, func, or_, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from internagent.ai.providers import ProviderError, build_provider
 from internagent.ai.service import AIInvalid, AIService, AIUnavailable
@@ -68,6 +68,12 @@ def db():
 DB = Depends(db, scope="function")
 
 
+def _session(row: Internship) -> Session:
+    session = object_session(row)
+    assert session is not None
+    return session
+
+
 def _get(s: Session, model: type, id_: Any) -> Any:
     row = s.get(model, id_)
     if row is None:
@@ -117,6 +123,16 @@ def control_agent(action: Literal["start", "pause", "stop"], s: Session = DB) ->
     if action == "start" and (missing := load_profile(s).missing_essentials()):
         raise HTTPException(409, f"Complete your profile first: {', '.join(missing)}.")
     control.set_state(s, states[action])
+
+
+class Automation(BaseModel):
+    fill: bool
+    submit: bool
+
+
+@router.put("/automation", status_code=204)
+def set_automation(body: Automation, s: Session = DB) -> None:
+    control.set_automation(s, fill=body.fill or body.submit, submit=body.submit)
 
 
 @router.get("/events")
@@ -170,7 +186,7 @@ def _brief(j: Internship) -> dict[str, Any]:
         "posted_at": j.posted_at,
         "discovered_at": j.discovered_at,
         "status_changed_at": j.status_changed_at,
-        "can_submit": control.may_submit(j.apply_url or j.url),
+        "can_submit": control.may_submit(j.apply_url or j.url, load_config(_session(j))),
     }
 
 
@@ -654,7 +670,9 @@ def get_config(s: Session = DB) -> dict[str, Any]:
 
 @router.put("/config", status_code=204)
 def put_config(body: AppConfig, s: Session = DB) -> None:
-    body.agent_state = load_config(s).agent_state  # changed only through /agent, so a stale form cannot restart it
+    # These have their own switches, so an old settings page that is saved later cannot turn them back on.
+    now = load_config(s)
+    body.agent_state, body.mode, body.submission.auto_submit = now.agent_state, now.mode, now.submission.auto_submit
     save_config(s, body)
     # Limits may have changed: let deferred applications look again.
     s.execute(update(Job).where(Job.kind == "apply", Job.state == "queued").values(run_at=utcnow()))

@@ -95,6 +95,11 @@ class _HTTPProvider:
         try:
             async with self._client() as client:
                 resp = await client.post(url, json=body)
+        except httpx.ReadTimeout as exc:
+            raise ProviderError(
+                f"{self.config.model} needed more than {self.config.timeout_seconds} seconds on this computer. "
+                "Raise the time limit or choose a smaller model under Settings, AI models"
+            ) from exc
         except httpx.TransportError as exc:
             raise ProviderError(
                 f"cannot reach {self.config.kind} at {self.config.base_url}: {type(exc).__name__}"
@@ -121,7 +126,7 @@ class OllamaProvider(_HTTPProvider):
                 "stream": False,
                 "think": False,
                 "format": wire_schema(schema, keep_lengths=True),
-                "keep_alive": "10m",
+                "keep_alive": "30m",
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                 "options": {"temperature": 0, "num_ctx": self.config.context_tokens, "num_predict": max_tokens},
             },

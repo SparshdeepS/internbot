@@ -32,6 +32,14 @@ class RobotsDisallowed(FetchError):
     pass
 
 
+def read_json(resp: httpx.Response) -> Any:
+    """Sites under maintenance answer with a web page and status 200."""
+    try:
+        return resp.json()
+    except ValueError as exc:
+        raise FetchError(f"{resp.url.host} is not answering properly, probably maintenance", retryable=True) from exc
+
+
 class PoliteClient:
     def __init__(
         self,
@@ -120,12 +128,7 @@ class PoliteClient:
 
     async def get_json(self, url: str, **kw: Any) -> Any:
         resp = await self.request("GET", url, **kw)
-        if resp is None:
-            return None
-        try:
-            return resp.json()
-        except ValueError as exc:
-            raise FetchError(f"{urlsplit(url).hostname} did not return JSON") from exc
+        return None if resp is None else read_json(resp)
 
     async def _robots_allow(self, url: str, rpm: int) -> bool:
         parts = urlsplit(url)

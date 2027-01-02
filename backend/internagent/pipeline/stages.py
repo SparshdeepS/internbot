@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import re
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from internagent.ai.service import AIInvalid, AIService, AIUnavailable
 from internagent.answers.resolver import Context, Resolver, load_approved, question_key
 from internagent.automation.forms import Upload
+from internagent.automation.platforms import SiteDown
 from internagent.automation.runner import Mode as RunMode
 from internagent.automation.runner import Outcome, Plan, Runner, Stopped, review_item
 from internagent.blobs import get_blob, put_blob
@@ -49,11 +51,16 @@ from internagent.pipeline import control
 from internagent.profile.schema import ProfileData
 from internagent.profile.service import load_profile
 
+_GONE = re.compile(r"has been closed|crashed|connection closed", re.I)
 BrowserFactory = Callable[[bool], Awaitable[Browser]]
 
 
 def has_display() -> bool:
     return not sys.platform.startswith("linux") or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+class BrowserMissing(RuntimeError):
+    """Trying again will not help until the applicant installs a browser."""
 
 
 class Retry(Exception):
@@ -164,7 +171,8 @@ class Stages:
     # -- applying ----------------------------------------------------------------------------------
 
     def _run_mode(self, config: AppConfig, job: Internship, app: Application) -> RunMode:
-        if app.user_approved or (config.mode == Mode.AUTONOMOUS and config.platform(job.platform).submit == "auto"):
+        allowed = config.mode == Mode.AUTONOMOUS and config.platform(job.platform).submit == "auto"
+        if (app.user_approved or allowed) and control.may_submit(job.apply_url, config):
             return "submit"
         return "prepare"
 
@@ -243,12 +251,24 @@ class Stages:
             with session_scope() as s:
                 transition(s, s.get_one(Internship, internship_id), Status.QUEUED, str(exc))
             raise
+        except SiteDown as exc:
+            later = mode != "assist"
+            why = f"{exc}; " + ("trying again in two hours" if later else "try again in a few hours")
+            with session_scope() as s:
+                transition(
+                    s, s.get_one(Internship, internship_id), Status.QUEUED if later else Status.REQUIRES_REVIEW, why
+                )
+            if later:
+                raise control.Deferred(why, utcnow() + timedelta(hours=2)) from exc
+            return
         except AIUnavailable as exc:
             with session_scope() as s:
                 transition(s, s.get_one(Internship, internship_id), Status.QUEUED, "waiting for the AI model")
             raise Retry(str(exc), delay=timedelta(minutes=2), counts=False) from exc
         except Exception as exc:
             reason = str(exc).splitlines()[0][:300] if str(exc) else type(exc).__name__
+            if isinstance(exc, PlaywrightError) and _GONE.search(reason):
+                reason = "the browser closed while the form was being filled in"
             with session_scope() as s:
                 job = s.get_one(Internship, internship_id)
                 s.get_one(Application, app_id).last_error = f"{type(exc).__name__}: {reason}"
@@ -334,9 +354,16 @@ class Stages:
             allow_account_creation=config.submission.allow_account_creation,
             assist_minutes=config.submission.assist_timeout_minutes,
         )
-        browser = await self.browser(config.submission.headless and mode != "assist")
+        hooks = _DbHooks(internship_id, app_id, mode == "assist")
+        hidden = config.submission.headless and mode != "assist"
         try:
-            outcome = await Runner(browser, plan, _DbHooks(internship_id, app_id, mode == "assist")).run()
+            try:
+                outcome = await Runner(await self.browser(hidden), plan, hooks).run()
+            except PlaywrightError as exc:
+                if mode == "assist" or not _GONE.search(str(exc)) or hooks.submitting():
+                    raise
+                hooks.event("The browser closed unexpectedly. Starting over in a new one.", level="warning")
+                outcome = await Runner(await self.browser(hidden), plan, hooks).run()
         except AIInvalid as exc:
             outcome = Outcome(
                 "review",
@@ -444,6 +471,10 @@ class Stages:
 class _DbHooks:
     def __init__(self, internship_id: int, app_id: int, assisted: bool):
         self.internship_id, self.app_id, self.assisted = internship_id, app_id, assisted
+
+    def submitting(self) -> bool:
+        with session_scope() as s:
+            return s.get_one(Application, self.app_id).submit_started_at is not None
 
     def check_alive(self) -> None:
         if control.agent_state() == AgentState.STOPPED:

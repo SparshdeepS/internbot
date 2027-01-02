@@ -8,9 +8,11 @@ import logging
 import os
 import socket
 import uuid
+from collections.abc import Collection
 from datetime import timedelta
 
 from playwright.async_api import Browser, Playwright, async_playwright
+from playwright.async_api import Error as PlaywrightError
 from sqlalchemy import delete
 
 from internagent.ai.service import AIService
@@ -21,7 +23,7 @@ from internagent.discovery.http import PoliteClient
 from internagent.events import record
 from internagent.pipeline import control, queue
 from internagent.pipeline.scheduler import tick
-from internagent.pipeline.stages import Retry, Stages, has_display
+from internagent.pipeline.stages import BrowserMissing, Retry, Stages, has_display
 from internagent.settings import get_settings
 
 log = logging.getLogger("internagent.worker")
@@ -32,6 +34,32 @@ LANES: dict[str, tuple[str, ...]] = {
     "assist": ("assist",),
     "misc": ("mail", "maintenance"),
 }
+
+
+NAMES = {None: "the built-in browser", "msedge": "Microsoft Edge", "chrome": "Google Chrome"}
+
+
+async def launch(pw: Playwright, headless: bool, avoid: Collection[str | None] = ()) -> tuple[Browser, str | None]:
+    """Start the bundled Chromium, or else Edge or Chrome. Browsers that closed by themselves before come last."""
+    problem: PlaywrightError | None = None
+    for channel in sorted(NAMES, key=lambda c: c in avoid):
+        try:
+            browser = await pw.chromium.launch(
+                channel=channel,
+                headless=headless,
+                chromium_sandbox=get_settings().browser_sandbox,
+                args=["--disable-gpu"] if headless else [],  # faulty graphics drivers can take the browser down
+            )
+            return browser, channel
+        except PlaywrightError as exc:
+            problem = problem or exc
+            log.warning(
+                "browser did not start", extra={"data": {"channel": channel or "bundled", "why": str(exc)[:500]}}
+            )
+    first = str(problem).strip().splitlines()[0][:160]
+    raise BrowserMissing(
+        f"no browser could be started on this computer. Install Google Chrome or Microsoft Edge, then try again ({first})"
+    ) from problem
 
 
 class WorkerPool:
@@ -51,6 +79,7 @@ class WorkerPool:
         self._pw: Playwright | None = None
         self._browsers: dict[bool, Browser] = {}
         self._launch = asyncio.Lock()
+        self._unstable: set[str | None] = set()
         self._stop = asyncio.Event()
 
     async def _browser(self, headless: bool) -> Browser:
@@ -59,10 +88,18 @@ class WorkerPool:
                 self._pw = await async_playwright().start()
             browser = self._browsers.get(headless)
             if browser is None or not browser.is_connected():
-                browser = self._browsers[headless] = await self._pw.chromium.launch(
-                    headless=headless or not has_display(), chromium_sandbox=get_settings().browser_sandbox
-                )
+                browser, channel = await launch(self._pw, headless or not has_display(), self._unstable)
+                self._browsers[headless] = browser
+                if headless:  # a visible window is closed by the applicant
+                    browser.on("disconnected", lambda _: self._lost(channel))
             return browser
+
+    def _lost(self, channel: str | None) -> None:
+        if self._stop.is_set():
+            return
+        self._unstable.add(channel)
+        with session_scope() as s:
+            record(s, "browser", f"{NAMES[channel]} closed by itself".capitalize(), level="warning")
 
     def shutdown(self) -> None:
         self._stop.set()

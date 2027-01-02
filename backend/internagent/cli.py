@@ -17,6 +17,7 @@ from internagent.logs import setup_logging
 from internagent.pipeline.worker import WorkerPool
 from internagent.security.urls import is_loopback_host
 from internagent.settings import get_settings
+from internagent.upgrade import upgrade
 
 log = logging.getLogger("internagent")
 
@@ -26,6 +27,7 @@ async def _run(api: bool, worker: bool) -> None:
 
     settings = get_settings()
     migrate()
+    upgrade()
     tasks: list[asyncio.Task[None]] = []
     pool = WorkerPool() if worker else None
     server = None

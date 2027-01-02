@@ -13,7 +13,6 @@ from internagent.config import load_config
 from internagent.db.models import AIUsage, Application, Event, Internship, Job, Source, Status, Worker, utcnow
 from internagent.pipeline.control import submissions_today
 from internagent.profile.service import load_profile
-from internagent.settings import get_settings
 
 S = Status
 RESPONSES = {S.INTERVIEW, S.ASSESSMENT, S.OFFER, S.EMPLOYER_REJECTED}
@@ -64,7 +63,7 @@ def overview(s: Session) -> dict[str, Any]:
     return {
         "mode": config.mode,
         "agent_state": config.agent_state,
-        "real_submissions": get_settings().allow_real_submissions,
+        "real_submissions": load_config(s).submission.auto_submit,
         "totals": {
             "discovered": sum(by_status.values()),
             "eligible": s.scalar(select(func.count()).select_from(Internship).where(Internship.ever_eligible)) or 0,

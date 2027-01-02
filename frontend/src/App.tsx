@@ -1,6 +1,6 @@
 import { Activity, BriefcaseBusiness, FileText, Inbox, LayoutDashboard, LogOut, OctagonX, Pause, Play, Rss, Settings as Cog, UserRound, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, useApi, type Overview as Data } from "./api";
+import { api, refreshAll, useApi, type Overview as Data } from "./api";
 import { DocumentsPage } from "./pages/Documents";
 import { InternshipPage } from "./pages/Internship";
 import { InternshipsPage } from "./pages/Internships";
@@ -10,13 +10,12 @@ import { ProfilePage } from "./pages/Profile";
 import { ReviewPage } from "./pages/Review";
 import { SettingsPage } from "./pages/Settings";
 import { SourcesPage } from "./pages/Sources";
-import { Button, Text } from "./ui";
+import { Button, Text, Toggle } from "./ui";
 
 const NAV: [string, string, LucideIcon][] = [
   ["overview", "Overview", LayoutDashboard], ["review", "Needs you", Inbox], ["internships", "Internships", BriefcaseBusiness], ["log", "Live log", Activity],
   ["profile", "Profile", UserRound], ["documents", "Documents", FileText], ["sources", "Sources", Rss], ["settings", "Settings", Cog],
 ];
-const MODES: Record<string, string> = { discovery: "Discovery only", prepare: "Prepares, you submit", autonomous: "Autonomous" };
 
 export function useRoute() {
   const read = () => location.hash.replace(/^#\/?/, "") || "overview";
@@ -72,6 +71,29 @@ function Login({ done }: { done: () => void }) {
   );
 }
 
+const WARNING = (limit: number) => `Send applications without asking you first?
+
+Real applications go out in your name, up to ${limit} a day, and cannot be taken back. Some sites do not allow automatic applications and may block your account. You can set single sites to “Ask me first” in Settings.
+
+It still stops and asks you when an answer is missing, when the AI wrote an answer, and when a site has a robot check.`;
+
+function Switches({ o, reload }: { o: Data; reload: () => void }) {
+  const [error, setError] = useState("");
+  const fill = o.mode !== "discovery", submit = o.mode === "autonomous" && o.real_submissions;
+  const change = async (next: { fill: boolean; submit: boolean }) => {
+    setError("");
+    if (next.submit && !confirm(WARNING(o.today.limit))) return;
+    try { await api("PUT", "/automation", next); reload(); refreshAll(); } catch (e) { setError((e as Error).message); }
+  };
+  return (
+    <div className="switches">
+      <Toggle label="Fill in applications" value={fill} set={(v) => void change({ fill: v, submit: false })} />
+      <Toggle label="Submit automatically" value={submit} set={(v) => void change({ fill: true, submit: v })} />
+      {error && <span className="tag bad" role="alert">{error}</span>}
+    </div>
+  );
+}
+
 function Shell() {
   const route = useRoute();
   const overview = useApi<Data>("/overview", 4000);
@@ -100,9 +122,8 @@ function Shell() {
         <div className="bar">
           {o && <>
             <span className={`state ${o.agent_state}`}>{{ running: "Running", paused: "Paused", stopped: "Stopped" }[o.agent_state]}</span>
-            <a className="soft" href="#/settings" title="Change what the agent may do">{MODES[o.mode]}</a>
+            <Switches o={o} reload={overview.reload} />
             <span className="dim hide-m">{o.today.submitted} of {o.today.limit} submitted today</span>
-            {!o.real_submissions && <span className="dim hide-m" title="The agent fills in forms and never presses submit on a real site">Fill only: you press submit</span>}
             {o.agent_state === "running" && o.workers.length === 0 && <span className="tag bad">No worker is running</span>}
             <span className="push row">
               {o.agent_state === "running"
@@ -120,7 +141,7 @@ function Shell() {
             : route.page === "profile" ? <ProfilePage tab={route.id} />
             : route.page === "documents" ? <DocumentsPage />
             : route.page === "sources" ? <SourcesPage running={o?.agent_state === "running"} />
-            : route.page === "settings" ? <SettingsPage query={route.query} real={o?.real_submissions ?? false} />
+            : route.page === "settings" ? <SettingsPage query={route.query} />
             : <OverviewPage {...overview} />}
         </main>
       </div>

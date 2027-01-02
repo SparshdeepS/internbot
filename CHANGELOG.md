@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Two switches at the top of the dashboard: *Fill in applications* (on) and *Submit automatically* (off). They replace the modes and `INTERNAGENT_ALLOW_REAL_SUBMISSIONS`.
+- Fixed: most real sites ended in "no application form was found". Buttons with their text in an inner element were not seen, pages that load slowly were not waited for, and only one Apply button was followed.
+- Fixed: on the last page of a Workday form, *Submit* could be taken for *Next* and pressed without the checks that come before a submission.
+- Fixed: when the browser closes by itself, the form is started again in a new one, with Edge or Chrome if the built-in browser is the cause.
+- Fixed: Workday maintenance was reported as a program error and could drop the employer. It is now waited out.
+- Forms with a robot check are filled in before they come to you.
+- Slow computers have ten minutes for each AI answer instead of three.
+- Applications that failed for these reasons are tried again after the update.
 - *What you want* starts with a description in your own words. Listings are compared with it, and a local model can turn it into words to look for in titles.
 - One application per role: copies of a role for other cities or teams, and roles posted again after you applied or skipped them, are set aside.
 - Changing what you want judges earlier listings again.

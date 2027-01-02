@@ -21,12 +21,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from internagent.automation.runner import Stopped, SubmitBlocked
-from internagent.config import AgentState, load_config, save_config
+from internagent.config import AgentState, AppConfig, Mode, load_config, save_config
 from internagent.db.models import Application, Internship, Job, Setting, Status, SubmitSlot, utcnow
 from internagent.db.session import session_scope
 from internagent.events import POSSIBLY_SUBMITTED, record, transition
 from internagent.security.urls import is_loopback_host
-from internagent.settings import get_settings
 
 
 class Deferred(Exception):
@@ -65,6 +64,7 @@ def submissions_today(session: Session) -> int:
 
 SKIPPED_BY_YOU = "rejected by you"
 SAME_ROLE = "same role as another listing"
+PLATFORM_NAMES = ("greenhouse", "lever", "ashby", "smartrecruiters", "workday", "generic")
 _TAKEN = {
     *POSSIBLY_SUBMITTED,
     Status.ELIGIBLE,
@@ -197,9 +197,27 @@ def _serialize(session: Session) -> None:
         session.flush()
 
 
-def may_submit(url: str) -> bool:
+def may_submit(url: str, config: AppConfig) -> bool:
     """Whether the agent itself may press submit on this site. Mock portals are always allowed."""
-    return is_loopback_host(urlsplit(url).hostname or "") or get_settings().allow_real_submissions
+    return is_loopback_host(urlsplit(url).hostname or "") or config.submission.auto_submit
+
+
+def set_automation(session: Session, *, fill: bool, submit: bool) -> None:
+    """The two switches in the top bar. Submitting includes filling in."""
+    config = load_config(session)
+    was = (config.mode, config.submission.auto_submit)
+    config.submission.auto_submit = submit
+    config.mode = Mode.AUTONOMOUS if submit else Mode.PREPARE if fill else Mode.DISCOVERY
+    if submit and not any(p.submit == "auto" for p in config.platforms.values()):
+        # Every site starts at "ask me first", which would leave the switch without effect. Single sites can be
+        # set back in Settings, and that choice is kept from then on.
+        for name in PLATFORM_NAMES:
+            policy = config.platform(name)
+            config.platforms[name] = policy.model_copy(update={"submit": "auto"})
+    save_config(session, config)
+    if was != (config.mode, submit):
+        what = "on: applications are sent without asking" if submit else "off: you press submit"
+        record(session, "control", f"Automatic submitting is {what}", level="warning" if submit else "info")
 
 
 def authorize_submit(application_id: int, url: str, *, assisted: bool = False) -> None:
@@ -216,8 +234,10 @@ def authorize_submit(application_id: int, url: str, *, assisted: bool = False) -
             job = app.internship
             if config.agent_state == AgentState.STOPPED:
                 raise Stopped
-            if not assisted and not may_submit(url):
-                raise SubmitBlocked("real submissions are switched off (INTERNAGENT_ALLOW_REAL_SUBMISSIONS)")
+            if not assisted and not may_submit(url, config):
+                raise SubmitBlocked(
+                    "automatic submitting is switched off; use “Finish it with me” and press submit yourself"
+                )
             if app.submit_started_at is not None:
                 raise SubmitBlocked("a submission was already started for this internship")
             if job.status != Status.APPLYING:

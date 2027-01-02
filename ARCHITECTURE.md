@@ -29,7 +29,7 @@ sources -> discovery -> internships -> rules -> AI evaluation -> decision
 
 **One application per role.** `discovery/engine.py` joins the same posting seen on several sites. Separate postings for one role stay separate rows, and `control.same_role` sets the later ones aside: before the model is asked, after it answered, and before a form is opened. `control.duplicate_of` is the last check before submit. A role is the employer, the title without places and seasons, and the term. Summer and fall are different internships, and a bare "Intern" never counts as the same role.
 
-**The switch limits the agent, not the applicant.** With real submissions off, the agent never presses submit on a real site, but *Finish it with me* works: a person presses it. The marker, duplicate check and emergency stop still apply. While the window is open, the agent fills only new questions and never restores a field the applicant cleared.
+**The switch limits the agent, not the applicant.** *Submit automatically* is `submission.auto_submit`. Only `PUT /automation` changes it, so an old settings page that is saved later cannot turn it back on. While it is off, the agent never presses submit on a real site, but *Finish it with me* works: a person presses it. The marker, duplicate check and emergency stop still apply. While the window is open, the agent fills only new questions and never restores a field the applicant cleared.
 
 **Legal facts are separate facts.** One stored "No" for all legal questions would also answer "Are you at least 18?". Each fact in `Declarations` answers only its own question. Reversed, conditional and combined wording goes to a person, and so does any "yes" that would need an explanation.
 
@@ -53,4 +53,4 @@ sources -> discovery -> internships -> rules -> AI evaluation -> decision
 
 **Tailoring never rewrites.** It selects and orders lines you wrote.
 
-**Settings.** What belongs to the machine is in `.env` (`settings.py`), including the real-submission switch. What you change while using it is in the database (`config.py`).
+**Settings.** What belongs to the machine is in `.env` (`settings.py`), such as addresses and keys. What you change while using it is in the database (`config.py`).

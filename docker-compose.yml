@@ -14,7 +14,6 @@ services:
     security_opt: ["no-new-privileges:true"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     environment:
-      INTERNAGENT_ALLOW_REAL_SUBMISSIONS: ${INTERNAGENT_ALLOW_REAL_SUBMISSIONS:-false}
       INTERNAGENT_DEFAULT_AI_URL: ${INTERNAGENT_DEFAULT_AI_URL:-http://host.docker.internal:11434}
       INTERNAGENT_DEFAULT_AI_MODEL: ${INTERNAGENT_DEFAULT_AI_MODEL:-qwen3:4b}
       # Chromium's own sandbox needs privileges this container does not have. The container is the boundary.

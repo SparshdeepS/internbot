@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from urllib.parse import quote, urljoin, urlsplit
 
-from internagent.discovery.http import FetchError, NotFound, PoliteClient
+from internagent.discovery.http import FetchError, NotFound, PoliteClient, read_json
 from internagent.discovery.normalize import JobRef, extract_terms, html_to_text, parse_job_url, parse_when
 
 
@@ -245,7 +245,7 @@ class Workday(Adapter):
                 robots=True,
                 json={"appliedFacets": {}, "limit": 20, "offset": page * 20, "searchText": "intern"},
             )
-            data = resp.json() if resp else {}
+            data = read_json(resp) if resp else {}
             for job in data.get("jobPostings", []):
                 path = job.get("externalPath")
                 if not path:
@@ -271,7 +271,7 @@ class Workday(Adapter):
     async def detail(self, ref: JobRef, client: PoliteClient, rpm: int) -> Listing | None:
         origin, site, api = self._base(ref.board)
         resp = await client.request("GET", api + quote(ref.job_id), rpm=rpm, robots=True)
-        info = (resp.json() if resp else {}).get("jobPostingInfo") or {}
+        info = (read_json(resp) if resp else {}).get("jobPostingInfo") or {}
         if not info or info.get("canApply") is False:
             raise NotFound("posting is closed")
         url = f"{origin}/{site}{ref.job_id}"

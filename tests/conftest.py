@@ -16,7 +16,7 @@ POSTGRES = os.environ.get("TEST_DATABASE_URL")
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
     """Every test gets its own data directory, key and database."""
-    for name in ("DATABASE_URL", "ALLOW_REAL_SUBMISSIONS", "SECRET_KEY"):
+    for name in ("DATABASE_URL", "SECRET_KEY"):
         monkeypatch.delenv(f"INTERNAGENT_{name}", raising=False)
     monkeypatch.setenv("INTERNAGENT_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("INTERNAGENT_ADMIN_TOKEN", "test-token-for-pytest-only")

@@ -317,3 +317,37 @@ def test_changing_what_you_want_judges_old_listings_again(api, ready):
     assert now == {k: "submitted" if k == "submitted" else "discovered" for k in kept}
     assert get_job(mine)[0].status == "rejected" and get_job(started)[0].status == "requires_review"
     assert api.get("/api/overview").json()["setup"]["wanted"] is True
+
+
+def test_automation_switches(api, ready):
+    def now():
+        with session_scope() as s:
+            c = load_config(s)
+            return c.mode, c.submission.auto_submit, c.platform("workday").submit
+
+    old = api.get("/api/config").json()["config"]
+    assert api.put("/api/automation", json={"fill": True, "submit": True}).status_code == 204
+    assert now()[:2] == ("autonomous", True) and api.get("/api/overview").json()["real_submissions"] is True
+    assert api.put("/api/automation", json={"fill": True, "submit": False}).status_code == 204
+    assert now()[:2] == ("prepare", False)
+    # A settings page opened while the switch was on is saved afterwards: the switch stays off.
+    old["submission"]["auto_submit"], old["mode"] = True, "autonomous"
+    assert api.put("/api/config", json=old).status_code == 204
+    assert now()[:2] == ("prepare", False)
+    assert api.put("/api/automation", json={"fill": False, "submit": False}).status_code == 204
+    assert now()[:2] == ("discovery", False)
+
+
+def test_turning_submitting_on_covers_every_site_but_keeps_exceptions(api):
+    def policies():
+        with session_scope() as s:
+            return {k: v.submit for k, v in load_config(s).platforms.items()}
+
+    api.put("/api/automation", json={"fill": True, "submit": True})
+    assert set(policies().values()) == {"auto"} and len(policies()) >= 6
+    c = api.get("/api/config").json()["config"]
+    c["platforms"]["lever"]["submit"] = "review"
+    api.put("/api/config", json=c)
+    api.put("/api/automation", json={"fill": True, "submit": False})
+    api.put("/api/automation", json={"fill": True, "submit": True})
+    assert policies()["lever"] == "review" and policies()["ashby"] == "auto"

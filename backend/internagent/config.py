@@ -50,6 +50,8 @@ class Discovery(BaseModel):
 
 
 class Submission(BaseModel):
+    # Off: the agent never presses submit on a real site, whatever the mode. Separate from the mode on purpose.
+    auto_submit: bool = False
     daily_limit: int = Field(10, ge=0, le=200)
     concurrency: int = Field(1, ge=1, le=5)
     min_seconds_between: int = Field(60, ge=0, le=86400)
@@ -76,7 +78,7 @@ class AIProvider(BaseModel):
     input_cost_per_mtok: float = Field(0, ge=0)
     output_cost_per_mtok: float = Field(0, ge=0)
     context_tokens: int = Field(8192, ge=2048)
-    timeout_seconds: int = Field(180, ge=5, le=1800)
+    timeout_seconds: int = Field(600, ge=5, le=1800)
 
     @field_validator("base_url")
     @classmethod
@@ -112,7 +114,7 @@ class Retention(BaseModel):
 
 
 class AppConfig(BaseModel):
-    mode: Mode = Mode.DISCOVERY
+    mode: Mode = Mode.PREPARE
     agent_state: AgentState = AgentState.PAUSED
     matching: Matching = Field(default_factory=Matching)
     discovery: Discovery = Field(default_factory=Discovery)

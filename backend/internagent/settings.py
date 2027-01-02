@@ -23,7 +23,6 @@ class Settings(BaseSettings):
     allowed_hosts: str = "localhost,127.0.0.1,[::1]"
     admin_token: str | None = None
     secret_key: str | None = None
-    allow_real_submissions: bool = False
     # Lets discovery and the browser reach loopback addresses. Only for the bundled mock portals.
     allow_local_portals: bool = False
     cookie_secure: bool = False
